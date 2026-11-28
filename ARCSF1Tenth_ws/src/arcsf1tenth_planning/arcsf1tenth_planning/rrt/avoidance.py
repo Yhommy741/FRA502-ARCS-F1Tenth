@@ -1,4 +1,5 @@
 import math
+import time
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -13,9 +14,10 @@ class AvoidanceParams:
     max_goal_distance: float = 10.0    # [m] goal pushed forward while blocked, up to this
     sample_width: float = 1.2          # [m] samples within +- this of the global path
     merge_length: float = 3.0          # [m] global path appended after the RRT goal
-    avoid_speed_max: float = 2.0       # [m/s] planning (= driving) speed on the detour: at most this ...
+    avoid_speed_max: float = 3.0       # [m/s] detour speed = the car's speed before avoiding, at most this ...
     min_plan_speed: float = 1.0        # [m/s] ... and at least this
-    max_lateral_accel: float = 4.0     # [m/s^2] lowers the detour speed if its tightest curve needs it
+    slow_down_factor: float = 0.75     # no path at the car's speed: try this fraction of it, then min_plan_speed
+    max_lateral_accel: float = 4.0     # [m/s^2] the tree only uses curves the car can take at the planning speed
     max_speed: float = 3.0             # [m/s] vehicle limit
     obstacle_margin: float = 0.3       # [m] car edge to obstacle point
     escape_margin: float = 0.05        # [m] used when the car is already inside obstacle_margin
@@ -29,6 +31,7 @@ class Avoidance:
     rrt: RRTResult = None
     goal: tuple = None
     margin: float = 0.0
+    speed: float = 0.0                         # [m/s] constant speed of the detour
     path: dict = field(default_factory=dict)   # x, y, yaw, kappa, v, s, d (arrays) and end (RRT part ends)
 
 
@@ -40,17 +43,54 @@ class AvoidancePlanner:
         self.rrt = rrt
         self.p = params
         self.rng = np.random.default_rng() if rng is None else rng
+        self.max_steer = rrt.max_steer      # usable steering of the car (the tree may use less at speed)
+        self.n_controls = rrt.n_controls
 
-    # Plan a detour: from where the car will be when the plan is ready to a clear goal on the global path.
+    # Return the planning speeds to try: the car's speed first, slower ones only if that finds no path.
+    def speeds(self, v):
+        p = self.p
+        first = min(max(v, p.min_plan_speed), p.avoid_speed_max)
+        out = [first]
+        for s in (p.slow_down_factor * first, p.min_plan_speed):
+            if s >= p.min_plan_speed and s < out[-1] - 0.05:
+                out.append(s)
+        return out
+
+    # Set the tree's steering limit and grid for planning at speed v.
+    def set_speed(self, v):
+        rrt = self.rrt
+        rrt.speed = v
+        # only curves the car can take at v: kappa <= a_lat / v^2
+        rrt.max_steer = min(self.max_steer, math.atan(rrt.wheelbase * self.p.max_lateral_accel / (v * v)))
+        # grid fine enough that the servo reaches the neighbouring command within one edge
+        reach = rrt.steer_rate / v * rrt.edge_length
+        rrt.n_controls = max(self.n_controls, 2 * math.ceil(rrt.max_steer / reach - 1e-9) + 1)
+
+    # Plan a detour at the car's speed (slower only if needed), from where the car will be when the plan is
+    # ready to a clear goal on the global path.
     # i = nearest global path index of the car, blocked = path points from i to the first blocked pose.
     def plan(self, x, y, yaw, v, yaw_rate, i, blocked):
+        rrt = self.rrt
+        t0 = time.perf_counter()
+        result = None
+        try:
+            for speed in self.speeds(v):
+                self.set_speed(speed)
+                result = self.plan_at(x, y, yaw, v, yaw_rate, i, blocked, time.perf_counter() - t0)
+                if result.ok:
+                    break
+        finally:
+            rrt.max_steer, rrt.n_controls = self.max_steer, self.n_controls
+        return result
+
+    # Plan one detour at the planning speed set by set_speed(); elapsed = time already spent on slower retries.
+    def plan_at(self, x, y, yaw, v, yaw_rate, i, blocked, elapsed):
         p, path, rrt = self.p, self.path, self.rrt
-        rrt.speed = min(max(v, p.min_plan_speed), p.avoid_speed_max)
 
         # start where the car will be when the plan is ready (it keeps driving meanwhile)
         delta0 = math.atan(rrt.wheelbase * yaw_rate / v) if v > 0.3 else 0.0
-        delta0 = max(-rrt.max_steer, min(rrt.max_steer, delta0))
-        lead = v * (rrt.time_budget + p.lead_time)
+        delta0 = max(-self.max_steer, min(self.max_steer, delta0))
+        lead = v * (elapsed + rrt.time_budget + p.lead_time)
         if lead > 2 * rrt.integration_step:
             px, py, pyaw, pd = (a[0] for a in propagate(x, y, yaw, delta0, [delta0], rrt, length=lead))
             px, py, pyaw, pd = np.r_[x, px], np.r_[y, py], np.r_[yaw, pyaw], np.r_[delta0, pd]
@@ -96,7 +136,7 @@ class AvoidancePlanner:
             finally:
                 self.checker.obstacle_margin = p.obstacle_margin
         if not result.ok:
-            return Avoidance(ok=False, reason=result.reason, rrt=result, goal=goal, margin=margin)
+            return Avoidance(ok=False, reason=result.reason, rrt=result, goal=goal, margin=margin, speed=rrt.speed)
 
         # committed path = lead-in + RRT path + merge back onto the global path: the goal gate lets
         # the RRT end up to goal_tolerance beside it, so the merge blends that offset to 0
@@ -118,11 +158,11 @@ class AvoidancePlanner:
             yaws[-len(merge):] = heading
             kappa[-len(merge):] = np.gradient(heading) / np.maximum(np.hypot(np.diff(hx), np.diff(hy)), 1e-6)
         s, d, nearest = path.project(xs, ys, i, window=p.max_goal_distance + p.merge_length + 2.0)
-        # one constant speed along the whole detour: the speed the RRT planned with (its steering-rate
-        # limit per metre is only valid at that speed), lowered if the tightest curve would exceed the
-        # lateral acceleration limit (slower is always drivable: the servo has more time per metre)
+        # one constant speed along the whole detour: the speed the RRT planned with. Its steering-rate
+        # limit per metre is only valid at that speed, and its curves already respect the lateral
+        # acceleration limit at that speed. The merge (global path geometry) is checked as a safeguard.
         v_turn = math.sqrt(p.max_lateral_accel / max(np.max(np.abs(kappa)), 1e-6))
         v_avoid = min(rrt.speed, v_turn, p.max_speed)
         speed = np.full(len(xs), v_avoid)
         out = dict(x=xs, y=ys, yaw=yaws, kappa=kappa, v=speed, s=s, d=d, end=len(px) - 1 + len(result.x) - 1)
-        return Avoidance(ok=True, rrt=result, goal=goal, margin=margin, path=out)
+        return Avoidance(ok=True, rrt=result, goal=goal, margin=margin, speed=v_avoid, path=out)

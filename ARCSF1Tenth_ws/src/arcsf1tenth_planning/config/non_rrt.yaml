@@ -43,8 +43,8 @@
 
     # Goal and sampling
     goal_after_obstacle: 2.0    # [m]
-    min_goal_distance: 4.0      # [m]
-    max_goal_distance: 10.0     # [m]
+    min_goal_distance: 0.5      # [m]
+    max_goal_distance: 4.0     # [m]
     sample_width: 1.2           # [m]
 
     # Kinodynamic RRT
@@ -67,7 +67,8 @@
 
     # Detour
     merge_length: 3.0           # [m]
-    avoid_speed_max: 2.0        # [m/s]
+    avoid_speed_max: 3.0        # [m/s] detour keeps the car's speed, up to this
     min_plan_speed: 1.0         # [m/s]
+    slow_down_factor: 0.75      # [const] no path at the car's speed: retry at this fraction, then min_plan_speed
     max_lateral_accel: 4.0      # [m/s^2]
     publish_tree: true

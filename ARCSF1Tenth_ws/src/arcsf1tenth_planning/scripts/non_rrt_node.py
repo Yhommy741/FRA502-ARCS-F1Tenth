@@ -29,7 +29,8 @@ RRT_FIELDS = ('edge_length', 'integration_step', 'n_controls', 'goal_bias', 'goa
               'goal_yaw_tolerance', 'w_heading', 'w_steer', 'max_fails', 'max_nodes', 'max_iterations',
               'refine_iterations', 'time_budget')
 AVOID_FIELDS = ('goal_after_obstacle', 'min_goal_distance', 'max_goal_distance', 'sample_width', 'merge_length',
-                'avoid_speed_max', 'min_plan_speed', 'max_lateral_accel', 'obstacle_margin', 'escape_margin')
+                'avoid_speed_max', 'min_plan_speed', 'slow_down_factor', 'max_lateral_accel', 'obstacle_margin',
+                'escape_margin')
 REQUEST_LATENCY = 0.005     # [s] service round trip (measured ~3 ms)
 
 
@@ -129,8 +130,8 @@ class NonRRTNode(Node):
                 for k in range(len(pl['x']))]
             if av.margin < self.p('obstacle_margin'):
                 self.get_logger().warn(f'RRT: escape path with obstacle margin {av.margin:.2f} m')
-            self.get_logger().info(f'RRT: path found, {r.nodes} nodes, {r.iterations} iterations, '
-                                   f'{1000 * r.plan_time:.0f} ms, cost {r.cost:.2f}')
+            self.get_logger().info(f'RRT: path found at {av.speed:.2f} m/s (car {req.speed:.2f} m/s), {r.nodes} nodes, '
+                                   f'{r.iterations} iterations, {1000 * r.plan_time:.0f} ms, cost {r.cost:.2f}')
         else:
             self.get_logger().warn(f'RRT: no path ({av.reason}, {1000 * r.plan_time:.0f} ms)',
                                    throttle_duration_sec=1.0)
