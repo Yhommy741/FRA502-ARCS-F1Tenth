@@ -404,8 +404,8 @@
     <axis
       xyz="0 0 1" />
     <limit
-      lower="-0.5236"
-      upper="0.5236"
+      lower="-0.4189"
+      upper="0.4189"
       effort="10"
       velocity="1" />
   </joint>
@@ -439,8 +439,8 @@
     <axis
       xyz="0 0 1" />
     <limit
-      lower="-0.5236"
-      upper="0.5236"
+      lower="-0.4189"
+      upper="0.4189"
       effort="10"
       velocity="1" />
   </joint>

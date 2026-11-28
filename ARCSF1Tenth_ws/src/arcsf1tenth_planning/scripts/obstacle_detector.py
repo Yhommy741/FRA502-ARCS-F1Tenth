@@ -99,6 +99,7 @@ class ObstacleDetector(Node):
         valid = np.isfinite(ranges) & (ranges >= scan.range_min) & (ranges <= min(scan.range_max, p('max_range')))
         q = tf.transform.rotation
         yaw = math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z))
+        ranges = np.where(valid, ranges, 0.0)  # no-return beams (inf/nan) are masked by valid; keep the maths finite
         lx, ly = ranges * np.cos(angles), ranges * np.sin(angles)
         x = tf.transform.translation.x + math.cos(yaw) * lx - math.sin(yaw) * ly
         y = tf.transform.translation.y + math.sin(yaw) * lx + math.cos(yaw) * ly

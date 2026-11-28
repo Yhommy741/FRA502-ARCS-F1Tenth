@@ -1,0 +1,5 @@
+../Core/Src/app_freertos.c:124:6:MX_FREERTOS_Init	8	static
+../Core/Src/app_freertos.c:168:6:StartDefaultTask	224	static
+../Core/Src/app_freertos.c:230:6:timer_callback	24	static
+../Core/Src/app_freertos.c:251:6:subscription_callback	24	static
+../Core/Src/app_freertos.c:260:6:HAL_TIM_PeriodElapsedCallback	16	static
