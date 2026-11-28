@@ -7,7 +7,7 @@
     wheel_radius: 0.039         # [m]
 
     # Limits
-    max_steering_angle: 0.5236  # [rad]
+    max_steering_angle: 0.4189  # [rad]
     max_steering_speed: 1.0     # [rad/s]
     max_speed: 3.0              # [m/s]
     max_acceleration: 3.0       # [m/s^2]

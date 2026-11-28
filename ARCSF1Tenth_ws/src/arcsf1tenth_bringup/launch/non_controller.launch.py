@@ -12,7 +12,7 @@ Run on top of the simulation launch, in a second terminal:
 
 Each group member has an own avoidance (non_controller / yhom_controller), the controller is shared.
 Run only one controller launch at a time: both publish <namespace>/drive.
-Global path: <track>/maps/sim/cartographer_map_<line>.csv (generate_raceline.py), map frame.
+Global path: <track>/maps/sim (or maps/real with use_sim_time:=false)/cartographer_map_<line>.csv (generate_raceline.py), map frame.
 Needs slam:=localization: obstacles are lidar points that are not in the saved map.
 Tuning: arcsf1tenth_planning/config/non_rrt.yaml (pure_pursuit: arcsf1tenth_control/config/pure_pursuit.yaml).
 Code: arcsf1tenth_planning/scripts/non_*.py, arcsf1tenth_applications/scripts/non_state_machine.py,
@@ -30,7 +30,7 @@ from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
 
-def find_line(track, line):
+def find_line(track, line, use_sim_time=True):
     tracks_pkg = get_package_share_directory('arcsf1tenth_tracks')
     matches = glob.glob(os.path.join(tracks_pkg, '*', track, 'track.yaml'))
     if not matches:
@@ -39,7 +39,10 @@ def find_line(track, line):
         raise RuntimeError(f"Track '{track}' not found. Available: {', '.join(available)}")
     if line not in ('raceline', 'centerline'):
         raise RuntimeError(f"line must be raceline or centerline, got '{line}'")
-    path = os.path.join(os.path.dirname(matches[0]), 'maps', 'sim', f'cartographer_map_{line}.csv')
+    # Simulation: maps/sim. Real car (use_sim_time:=false): maps/real. The other one is the fallback.
+    kinds = ('sim', 'real') if use_sim_time else ('real', 'sim')
+    paths = [os.path.join(os.path.dirname(matches[0]), 'maps', k, f'cartographer_map_{line}.csv') for k in kinds]
+    path = next((p for p in paths if os.path.isfile(p)), paths[0])
     if not os.path.isfile(path):
         raise RuntimeError(
             f"Track '{track}' has no {line} ({path}). Map it (slam:=mapping + save_map.py), then: "
@@ -53,8 +56,8 @@ def launch_setup(context):
     track = LaunchConfiguration('track').perform(context)
     if not track:
         raise RuntimeError('Give track:=<map_name>')
-    global_path = find_line(track, LaunchConfiguration('line').perform(context))
     use_sim_time = LaunchConfiguration('use_sim_time').perform(context).lower() == 'true'
+    global_path = find_line(track, LaunchConfiguration('line').perform(context), use_sim_time)
 
     vehicle = os.path.join(get_package_share_directory('arcsf1tenth_description'), 'config', 'vehicle.yaml')
     config = os.path.join(get_package_share_directory('arcsf1tenth_planning'), 'config', 'non_rrt.yaml')

@@ -33,7 +33,7 @@ class KeyboardTeleop(Node):
         self.declare_parameter('drive_topic', '/arcsf1tenth/drive')
         self.declare_parameter('max_speed', 2.0)            # [m/s]
         self.declare_parameter('speed_step', 0.2)           # [m/s] per key press
-        self.declare_parameter('max_steering_angle', 0.5236)  # [rad]
+        self.declare_parameter('max_steering_angle', 0.4189)  # [rad]
         self.declare_parameter('steering_rate', 0.25)        # [rad/s] turning toward full lock while a/d held
         self.declare_parameter('center_rate', 20.0)          # [rad/s] returning to straight after release
         # A terminal never sees key releases, only auto-repeat while a key is held.

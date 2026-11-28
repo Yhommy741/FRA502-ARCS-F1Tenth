@@ -27,8 +27,8 @@ class FlydigiTeleop(Node):
         # argument: for another namespace use -p drive_topic:=/<namespace>/drive
         self.declare_parameter('drive_topic', '/arcsf1tenth/drive')
         self.declare_parameter('joy_topic', '/joy')
-        self.declare_parameter('max_speed', 2.0)              # [m/s] at full stick
-        self.declare_parameter('max_steering_angle', 0.5236)  # [rad] at full stick
+        self.declare_parameter('max_speed', 1.0)              # [m/s] at full stick
+        self.declare_parameter('max_steering_angle', 0.3491)  # [rad] at full stick
         # Flydigi in Xbox mode (joy_node): axes 0 LX, 1 LY, 3 RX (left/up = +); button 4 LB
         self.declare_parameter('speed_axis', 1)
         self.declare_parameter('steering_axis', 3)

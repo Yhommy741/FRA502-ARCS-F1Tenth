@@ -1,4 +1,4 @@
-16:14:18 **** Incremental Build of configuration Debug for project steering_node ****
+11:10:34 **** Build of configuration Debug for project steering_node ****
 make -j8 all 
 echo "123456" | sudo -S docker pull microros/micro_ros_static_library_builder:jazzy && echo "123456" | sudo -S docker run --rm -v /home/carver/FRA502ARCSF1Tenth2026/FRA502-ARCS-F1Tenth/ARCSF1Tenth_ws/firmware/steering_node:/project --env MICROROS_LIBRARY_FOLDER=micro_ros_stm32cubemx_utils/microros_static_library_ide microros/micro_ros_static_library_builder:jazzy
 jazzy: Pulling from microros/micro_ros_static_library_builder
@@ -15,5 +15,5 @@ arm-none-eabi-size  steering_node.elf
 Finished building: default.size.stdout
  
 
-16:14:21 Build Finished. 0 errors, 0 warnings. (took 2s.833ms)
+11:10:37 Build Finished. 0 errors, 0 warnings. (took 2s.998ms)
 

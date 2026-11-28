@@ -13,7 +13,7 @@ def wrap_angle(a):
 @dataclass
 class RRTParams:
     wheelbase: float = 0.30            # [m]
-    max_steer: float = 0.47            # [rad] usable steering (a bit below the joint limit)
+    max_steer: float = 0.38            # [rad] usable steering (a bit below the joint limit, 0.4189)
     steer_rate: float = 1.0            # [rad/s] servo slew rate
     speed: float = 1.5                 # [m/s] planning speed: turns steer_rate into rad per metre
     edge_length: float = 0.5           # [m] travel per edge

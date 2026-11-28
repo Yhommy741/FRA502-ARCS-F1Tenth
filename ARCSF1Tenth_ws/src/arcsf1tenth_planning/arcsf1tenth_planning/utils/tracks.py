@@ -39,12 +39,17 @@ def resolve_map(arg):
         sys.exit(f"'{arg}' is neither a map file nor a track. Tracks: {', '.join(available)}")
 
     track_dir = os.path.dirname(matches[0])
-    for map_name in MAP_NAMES:
-        map_yaml = os.path.join(track_dir, 'maps', 'sim', map_name)
-        if os.path.isfile(map_yaml):
-            break
+    # Simulation map first, then the one built on the real car (maps/real)
+    for kind in ('sim', 'real'):
+        for map_name in MAP_NAMES:
+            map_yaml = os.path.join(track_dir, 'maps', kind, map_name)
+            if os.path.isfile(map_yaml):
+                break
+        else:
+            continue
+        break
     else:
-        sys.exit(f"Track '{name}' has no {' or '.join(MAP_NAMES)} in {track_dir}/maps/sim")
+        sys.exit(f"Track '{name}' has no {' or '.join(MAP_NAMES)} in {track_dir}/maps/sim or maps/real")
 
     if map_name == SLAM_MAP:
         start = [0.0, 0.0, 0.0]

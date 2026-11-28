@@ -56,8 +56,8 @@ TRAJECTORY_BUILDER_2D.min_range = 0.3
 -- the driven path as free, and they stayed light grey.
 -- 5 m, not 11.9: the RPLidar C1 sees dark (10 % reflectivity) surfaces only up to ~6 m,
 -- a longer free ray could erase such a wall on the real car.
-TRAJECTORY_BUILDER_2D.max_range = 11.9
-TRAJECTORY_BUILDER_2D.missing_data_ray_length = 5.0
+TRAJECTORY_BUILDER_2D.max_range = 2.0
+TRAJECTORY_BUILDER_2D.missing_data_ray_length = 1.0
 TRAJECTORY_BUILDER_2D.num_accumulated_range_data = 1   -- one message = one full 360 deg scan
 TRAJECTORY_BUILDER_2D.use_imu_data = false
 
@@ -71,7 +71,7 @@ TRAJECTORY_BUILDER_2D.submaps.num_range_data = 35
 -- Global optimization / loop closure
 POSE_GRAPH.optimization_problem.huber_scale = 1e2
 POSE_GRAPH.optimize_every_n_nodes = 30
-POSE_GRAPH.constraint_builder.min_score = 0.85
-POSE_GRAPH.constraint_builder.global_localization_min_score = 0.85
+POSE_GRAPH.constraint_builder.min_score = 0.65
+POSE_GRAPH.constraint_builder.global_localization_min_score = 0.65
 
 return options

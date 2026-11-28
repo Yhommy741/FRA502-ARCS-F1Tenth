@@ -8,10 +8,13 @@ Same interfaces as the simulation, so EKF, SLAM, planning and control run unchan
 TF: <ns>/map -> <ns>/odom (Cartographer / AMCL) -> <ns>/base_footprint (EKF) -> <ns>/base_link -> sensors.
 No 'world' frame on the real car.
 
-TODO blocks below mark the hardware drivers to fill in (see the 'TODO' comments).
+Steering (micro-ROS) + motor (VESC) come from arcsf1tenth_hardware/hardware.launch.py, which runs
+the whole launch on ROS_DOMAIN_ID 127 (the MCUs' domain). Lidar (RPLidar), IMU (BNO055) and VESC wheel odometry are started below.
 
 Usage:
-  ros2 launch arcsf1tenth_bringup real.launch.py                                  # drivers + EKF only
+  ros2 launch arcsf1tenth_bringup real.launch.py                                  # hardware + EKF only
+  ros2 launch arcsf1tenth_bringup real.launch.py teleop:=true                     # + joystick teleop
+  ros2 launch arcsf1tenth_bringup real.launch.py hardware:=false                  # no motor/steering drivers
   ros2 launch arcsf1tenth_bringup real.launch.py track:=lab_track slam:=mapping
   ros2 launch arcsf1tenth_bringup real.launch.py track:=lab_track slam:=localization
 Real maps are saved in <track>/maps/real/ (separate from the simulation maps in maps/sim/).
@@ -23,8 +26,9 @@ import tempfile
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, OpaqueFunction
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction
 from launch.conditions import IfCondition
+from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import Command, LaunchConfiguration
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
@@ -56,6 +60,8 @@ def namespaced_rviz_config(template, namespace):
     text = (text.replace('/arcsf1tenth/', f'/{prefix}')
                 .replace('arcsf1tenth/', prefix)
                 .replace('arcsf1tenth', namespace))
+    # The real car has no 'world' frame (the sim config's Fixed Frame): use the map frame
+    text = text.replace('Fixed Frame: world', f'Fixed Frame: {prefix}map')
     path = os.path.join(tempfile.gettempdir(), f'{namespace or "root"}_real_{os.path.basename(template)}')
     with open(path, 'w') as f:
         f.write(text)
@@ -102,7 +108,28 @@ def launch_setup(context):
 
     robot_description = ParameterValue(Command(['xacro ', xacro_file]), value_type=str)
 
-    actions = [
+    actions = []
+
+    # Hardware (steering micro-ROS agent + VESC). First, because it sets ROS_DOMAIN_ID=127
+    # for everything launched after it.
+    if LaunchConfiguration('hardware').perform(context).lower() == 'true':
+        hardware_launch = os.path.join(get_package_share_directory('arcsf1tenth_hardware'),
+                                       'launch', 'hardware.launch.py')
+        # steering_port / vesc_port / ... given on the command line reach hardware.launch.py as is
+        # (launch arguments are global); do NOT redeclare them here, an empty default would win.
+        actions.append(IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(hardware_launch),
+            launch_arguments={'drive_topic': f'/{prefix}drive'}.items()))
+
+    # Joystick teleop: joy -> /<ns>/drive
+    if LaunchConfiguration('teleop').perform(context).lower() == 'true':
+        teleop_launch = os.path.join(get_package_share_directory('arcsf1tenth_teleop'),
+                                     'launch', 'joy_teleop.launch.py')
+        actions.append(IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(teleop_launch),
+            launch_arguments={'namespace': namespace}.items()))
+
+    actions += [
         # Robot model TF: base_footprint -> base_link -> lidar, imu, wheels
         Node(
             package='robot_state_publisher',
@@ -125,50 +152,58 @@ def launch_setup(context):
         ),
 
         # ------------------------------------------------------------------ drivers
-        # TODO lidar: RPLidar C1 -> scan (sensor_msgs/LaserScan), frame_id <ns>/lidar.
-        #   sudo apt install ros-jazzy-sllidar-ros2   (or build Slamtec's sllidar_ros2)
-        #   Check the serial port and baud rate for your unit (C1 datasheet / Slamtec docs).
-        # Node(
-        #     package='sllidar_ros2',
-        #     executable='sllidar_node',
-        #     namespace=namespace,
-        #     output='screen',
-        #     parameters=[{
-        #         'serial_port': '/dev/ttyUSB0',
-        #         'serial_baudrate': 460800,
-        #         'frame_id': f'{prefix}lidar',
-        #         'angle_compensate': True,
-        #     }],
-        # ),
+        # Lidar: RPLidar C1 (arcsf1tenth_hardware/rplidar) -> scan, frame <ns>/lidar.
+        # flip_x_axis: this car's scan comes out rotated 180 deg without it.
+        Node(
+            package='arcsf1tenth_hardware',
+            executable='rplidar_node',
+            name='rplidar_node',
+            namespace=namespace,
+            output='screen',
+            parameters=[{
+                'channel_type': 'serial',
+                'serial_port': LaunchConfiguration('lidar_port').perform(context),
+                'serial_baudrate': 460800,
+                'frame_id': f'{prefix}lidar',
+                'inverted': False,
+                'angle_compensate': True,
+                'scan_mode': 'Standard',
+                'flip_x_axis': True,
+            }],
+            condition=IfCondition(LaunchConfiguration('lidar')),
+        ),
 
-        # TODO IMU: BNO055 -> imu (sensor_msgs/Imu), frame_id <ns>/imu, with the gyro
-        #   covariance from sensors.yaml (imu.gyro_noise_std). Gyro yaw rate is the only
-        #   field the EKF uses (after imu_filter removes the bias).
-        # Node(
-        #     package='<bno055 driver package>',
-        #     executable='<bno055 driver node>',
-        #     namespace=namespace,
-        #     output='screen',
-        #     parameters=[sensors_config, {'frame_id': f'{prefix}imu'}],
-        #     remappings=[('<driver imu topic>', 'imu')],
-        # ),
+        # IMU: BNO055 USB stick -> imu (remapped from the node's imu/data), frame <ns>/imu.
+        # Covariances are filled in by imu_filter (EKF branch below).
+        # VESC + steering MCU are started by hardware.launch.py (above).
+        # Wheel odometry: /vesc/state (RPM) + drive (steering) -> odometry/wheel (EKF input).
+        Node(
+            package='arcsf1tenth_hardware',
+            executable='vesc_wheel_odometry.py',
+            namespace=namespace,
+            output='screen',
+            parameters=[{
+                'wheel_radius': 0.0594,  # same as hardware.launch.py / vesc_bridge
+                'gear_ratio': 29.5,
+                'wheelbase': 0.300,
+                'max_steering_angle': 0.4189,
+                'odom_frame': f'{prefix}odom',
+                'base_frame': f'{prefix}base_footprint',
+                'drive_topic': f'/{prefix}drive',
+            }],
+            condition=IfCondition(LaunchConfiguration('hardware')),
+        ),
 
-        # TODO VESC: motor speed -> odometry/wheel (nav_msgs/Odometry, like
-        #   gazebo_wheel_odometry: twist.linear.x = speed, linear.y = 0, angular.z =
-        #   v*tan(steering)/wheelbase, with covariances), and drive -> motor command.
-        #   Wheel radius, gear ratio, wheelbase: vehicle.yaml.
-        # Node(package='<vesc driver package>', executable='<vesc driver>', namespace=namespace, ...),
-        # Node(package='<arcsf1tenth_hardware>', executable='<vesc_odometry>', namespace=namespace,
-        #      parameters=[vehicle_config]),
-
-        # TODO steering MCU (STM32, micro-ROS): drive -> steering servo.
-        # Node(
-        #     package='micro_ros_agent',
-        #     executable='micro_ros_agent',
-        #     arguments=['serial', '--dev', '/dev/ttyACM0', '-b', '115200'],
-        #     output='screen',
-        # ),
-
+        Node(
+            package='arcsf1tenth_hardware',
+            executable='bno055_usb_stick_node.py',
+            namespace=namespace,
+            output='screen',
+            parameters=[{'port': LaunchConfiguration('imu_port').perform(context),
+                         'frame_id': f'{prefix}imu'}],
+            remappings=[('imu/data', 'imu')],
+            condition=IfCondition(LaunchConfiguration('bno055')),
+        ),
         Node(
             package='rviz2',
             executable='rviz2',
@@ -369,6 +404,37 @@ def generate_launch_description():
             'rviz',
             default_value='true',
             description='Start RViz (false when running headless on the car computer)',
+        ),
+
+        DeclareLaunchArgument(
+            'hardware',
+            default_value='true',
+            description='Start steering (micro-ROS) + VESC drivers (arcsf1tenth_hardware/hardware.launch.py)',
+        ),
+        DeclareLaunchArgument(
+            'teleop',
+            default_value='false',
+            description='Start joystick teleop (arcsf1tenth_teleop/joy_teleop.launch.py)',
+        ),
+        DeclareLaunchArgument(
+            'lidar',
+            default_value='true',
+            description='Start the RPLidar C1 driver (arcsf1tenth_hardware rplidar_node)',
+        ),
+        DeclareLaunchArgument(
+            'lidar_port',
+            default_value='/dev/serial/by-id/usb-Silicon_Labs_CP2102N_USB_to_UART_Bridge_Controller_0608fbe61e0bee118aca4502f59e3369-if00-port0',
+            description='RPLidar serial port',
+        ),
+        DeclareLaunchArgument(
+            'bno055',
+            default_value='true',
+            description='Start the BNO055 USB stick IMU driver',
+        ),
+        DeclareLaunchArgument(
+            'imu_port',
+            default_value='/dev/BNO_Stick',
+            description='BNO055 USB stick serial port (udev symlink)',
         ),
 
         OpaqueFunction(function=launch_setup),
