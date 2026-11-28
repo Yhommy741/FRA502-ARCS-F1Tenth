@@ -8,10 +8,10 @@
     corridor_margin: 0.25       # [m]
 
     # Transitions
-    return_d: 0.15              # [m]
-    min_avoid_time: 1.0         # [s]
-    clear_time: 0.5             # [s]
-    release_distance: 2.0       # [m]
+    return_d: 0.25              # [m]
+    min_avoid_time: 0.5         # [s]
+    clear_time: 0.3             # [s]
+    release_distance: 1.5       # [m]
     timeout: 0.5                # [s]
 
     # Blocked
