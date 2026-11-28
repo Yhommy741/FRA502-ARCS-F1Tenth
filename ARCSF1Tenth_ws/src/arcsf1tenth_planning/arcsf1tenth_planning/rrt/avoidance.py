@@ -3,7 +3,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from arcsf1tenth_planning.rrt.kinodynamic_rrt import RRTResult, plan, propagate, speed_profile
+from arcsf1tenth_planning.rrt.kinodynamic_rrt import RRTResult, plan, propagate
 
 
 @dataclass
@@ -13,11 +13,10 @@ class AvoidanceParams:
     max_goal_distance: float = 10.0    # [m] goal pushed forward while blocked, up to this
     sample_width: float = 1.2          # [m] samples within +- this of the global path
     merge_length: float = 3.0          # [m] global path appended after the RRT goal
-    avoid_speed_max: float = 2.0       # [m/s] on the RRT path
-    min_plan_speed: float = 1.0        # [m/s] steering-rate limit is computed for at least this speed
-    max_lateral_accel: float = 4.0     # [m/s^2]
+    avoid_speed_max: float = 2.0       # [m/s] planning (= driving) speed on the detour: at most this ...
+    min_plan_speed: float = 1.0        # [m/s] ... and at least this
+    max_lateral_accel: float = 4.0     # [m/s^2] lowers the detour speed if its tightest curve needs it
     max_speed: float = 3.0             # [m/s] vehicle limit
-    max_acceleration: float = 3.0      # [m/s^2] vehicle limit
     obstacle_margin: float = 0.3       # [m] car edge to obstacle point
     escape_margin: float = 0.05        # [m] used when the car is already inside obstacle_margin
     lead_time: float = 0.06            # [s] data age + request latency, added to the RRT time budget
@@ -119,8 +118,11 @@ class AvoidancePlanner:
             yaws[-len(merge):] = heading
             kappa[-len(merge):] = np.gradient(heading) / np.maximum(np.hypot(np.diff(hx), np.diff(hy)), 1e-6)
         s, d, nearest = path.project(xs, ys, i, window=p.max_goal_distance + p.merge_length + 2.0)
-        ds = np.hypot(np.diff(xs), np.diff(ys))
-        v_ref = np.minimum(np.minimum(path.v[nearest], p.avoid_speed_max), p.max_speed)
-        speed = speed_profile(kappa, ds, v_ref, p.max_lateral_accel, p.max_acceleration, v)
+        # one constant speed along the whole detour: the speed the RRT planned with (its steering-rate
+        # limit per metre is only valid at that speed), lowered if the tightest curve would exceed the
+        # lateral acceleration limit (slower is always drivable: the servo has more time per metre)
+        v_turn = math.sqrt(p.max_lateral_accel / max(np.max(np.abs(kappa)), 1e-6))
+        v_avoid = min(rrt.speed, v_turn, p.max_speed)
+        speed = np.full(len(xs), v_avoid)
         out = dict(x=xs, y=ys, yaw=yaws, kappa=kappa, v=speed, s=s, d=d, end=len(px) - 1 + len(result.x) - 1)
         return Avoidance(ok=True, rrt=result, goal=goal, margin=margin, path=out)

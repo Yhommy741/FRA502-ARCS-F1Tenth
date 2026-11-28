@@ -6,7 +6,7 @@ This document explains how `non_controller` finds a drivable detour around obsta
 |---|---|
 | `arcsf1tenth_planning/arcsf1tenth_planning/rrt/obstacles.py` | Lidar points not in the saved map: wall test, clusters, size and track filters |
 | `arcsf1tenth_planning/arcsf1tenth_planning/rrt/collision.py` | Car footprint (3 circles) against map walls and obstacle points |
-| `arcsf1tenth_planning/arcsf1tenth_planning/rrt/kinodynamic_rrt.py` | Bicycle model, motion primitives, the RRT itself, speed profile |
+| `arcsf1tenth_planning/arcsf1tenth_planning/rrt/kinodynamic_rrt.py` | Bicycle model, motion primitives, the RRT itself |
 | `arcsf1tenth_planning/arcsf1tenth_planning/rrt/avoidance.py` | One detour: lead-in, goal on the global path, RRT, merge back, speeds |
 | `arcsf1tenth_planning/arcsf1tenth_planning/rrt/global_path.py` | Global path (centerline or raceline CSV): nearest point, windows, projection |
 | `arcsf1tenth_planning/scripts/non_obstacle_detector.py` | Publishes the obstacle points of every scan |
@@ -278,15 +278,17 @@ $$
 
 so the controller never sees a jump. The trajectory sent to the controller is **lead-in + RRT path + merge**.
 
-### 5.5 Speed profile
+### 5.5 Speed: one constant speed along the detour
 
-The curvature of every pose is $\kappa = \tan\delta / L$. The speed is the global path speed, capped at `avoid_speed_max` (2 m/s), at the lateral acceleration limit, and at the acceleration and braking limits:
+The RRT plans at one speed $v_p$: the car's speed, clamped to [`min_plan_speed`, `avoid_speed_max`] = [1, 2] m/s. The servo limit per metre, $\dot\delta_{\max}/v_p$ (section 4.3), is only valid at that speed: driven faster, the steering could not change as fast as the path needs. So the whole detour (lead-in, RRT path and merge) is driven at **one constant speed**:
 
 $$
-v_i \le \sqrt{\frac{a_{\text{lat,max}}}{\lvert\kappa_i\rvert}}, \qquad v_{i+1}^2 \le v_i^2 + 2a\,\Delta s_i \ \ \text{(forward)}, \qquad v_i^2 \le v_{i+1}^2 + 2a\,\Delta s_i \ \ \text{(backward)}
+v_{\text{avoid}} = \min\left(v_p,\ \sqrt{\frac{a_{\text{lat,max}}}{\max_i \lvert\kappa_i\rvert}},\ v_{\max}\right), \qquad \kappa_i = \frac{\tan\delta_i}{L}
 $$
 
-with $a_{\text{lat,max}}$ = 4 m/s² and $a$ = `max_acceleration` (3 m/s²).
+with $a_{\text{lat,max}}$ = `max_lateral_accel` (4 m/s²). The second term lowers the speed when the tightest curve of the detour would need too much lateral acceleration; driving slower than $v_p$ is always feasible, because the servo then has more time per metre. At full steering ($\kappa$ = 1.70 m⁻¹) this is 1.54 m/s.
+
+When the car drives between 1 and 2 m/s, $v_{\text{avoid}}$ equals its current speed, so entering the detour does not change the speed. Back on the global path, the car returns to the global path speed.
 
 ## 6. When the detour is used (`non_state_machine`)
 
@@ -355,7 +357,7 @@ All three nodes read `arcsf1tenth_planning/config/non_rrt.yaml`. The car size an
 
 - **Forward only.** The model cannot reverse. If the car stops so close to an obstacle that no forward edge is free even with `escape_margin`, it stays `BLOCKED` until the obstacle moves. `stop_distance` (0.5 m) is short for a car with a 0.59 m turning radius; 1.2 to 1.5 m leaves room to steer around a wide obstacle.
 - **Random, not optimal.** RRT finds *a* path, not the best one. With 100 refinement iterations the paths still switch between left and right steering about 12 times over 7 m. RRT\* (rewiring) would smooth them at a higher cost.
-- **Fixed planning speed.** Speed is not part of the tree. The steering rate limit is computed for one speed, and the speed profile is added afterwards.
+- **One speed per detour.** Speed is not part of the tree: the detour is planned and driven at one constant speed, at most 2 m/s. A faster car slows down to it when the detour starts (pure pursuit has no acceleration limit, so the change is immediate).
 - **Static obstacles.** Obstacles are the points of the latest scan. A moving obstacle is handled by replanning when it blocks the detour, not by predicting where it will be.
 - **Time budget is wall-clock time.** On a slow or hot computer fewer iterations fit into 80 ms, so plans fail more often, and the lead-in no longer matches where the car really is. Check the Gazebo real-time factor if planning looks wrong in simulation.
 - **Grazing-angle clusters.** A long object seen at a shallow angle splits into several small clusters, so `max_size` does not catch every mislocalized wall.

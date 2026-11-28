@@ -50,7 +50,7 @@
     # Kinodynamic RRT
     steer_margin: 0.9           # [const]
     steer_rate_margin: 0.7      # [const]
-    edge_length: 1.5            # [m]
+    edge_length: 0.5            # [m]
     integration_step: 0.05      # [m]
     n_controls: 7               # [const]
     goal_bias: 0.1              # [const]

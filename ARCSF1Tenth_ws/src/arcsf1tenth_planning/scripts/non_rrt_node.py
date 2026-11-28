@@ -23,7 +23,7 @@ from arcsf1tenth_planning.rrt.kinodynamic_rrt import RRTParams
 from arcsf1tenth_planning.utils.conversions import namespaced_frame
 
 LATCHED = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
-VEHICLE = ('wheelbase', 'max_steering_angle', 'max_steering_speed', 'max_speed', 'max_acceleration',
+VEHICLE = ('wheelbase', 'max_steering_angle', 'max_steering_speed', 'max_speed',
            'footprint_front', 'footprint_rear', 'footprint_width')
 RRT_FIELDS = ('edge_length', 'integration_step', 'n_controls', 'goal_bias', 'goal_tolerance', 'goal_depth',
               'goal_yaw_tolerance', 'w_heading', 'w_steer', 'max_fails', 'max_nodes', 'max_iterations',
@@ -76,7 +76,7 @@ class NonRRTNode(Node):
         rrt.max_steer = p('steer_margin') * v['max_steering_angle']
         rrt.steer_rate = p('steer_rate_margin') * v['max_steering_speed']
         params = AvoidanceParams(**{name: p(name) for name in AVOID_FIELDS},
-                                 max_speed=v['max_speed'], max_acceleration=v['max_acceleration'],
+                                 max_speed=v['max_speed'],
                                  lead_time=0.5 / p('rate') + REQUEST_LATENCY)
         self.planner = AvoidancePlanner(path, self.checker, rrt, params)
 
