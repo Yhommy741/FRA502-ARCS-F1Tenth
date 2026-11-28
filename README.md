@@ -114,6 +114,14 @@ ros2 run arcsf1tenth_teleop keyboard.py
 `w`/`s` speed up/down (stays set), hold `a`/`d` to steer (release = straight), `space` stop, `q` quit.
 For another namespace: `--ros-args -p drive_topic:=/<namespace>/drive`.
 
+### Drive with a Flydigi joystick (Xbox mode)
+```bash
+ros2 launch arcsf1tenth_teleop joy_teleop.launch.py    # joy_node + flydigi.py (second terminal)
+```
+Hold `LB` to drive (release = stop), left stick up/down = speed (up to `max_speed`, 2 m/s),
+right stick = steering. The car also stops if `joy_node` stops publishing for 0.5 s.
+Same `drive_topic` parameter as the keyboard teleop; don't run both at once.
+
 ## Wall following (second terminal, simulation running)
 ```bash
 ros2 launch arcsf1tenth_bringup wall_follow.launch.py
