@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from arcsf1tenth_planning.rrt.kinodynamic_rrt import RRTResult, plan, propagate
+from arcsf1tenth_planning.rrt.kinodynamic_rrt import RRTResult, plan, propagate, speed_profile
 
 
 @dataclass
@@ -14,11 +14,12 @@ class AvoidanceParams:
     max_goal_distance: float = 10.0    # [m] goal pushed forward while blocked, up to this
     sample_width: float = 1.2          # [m] samples within +- this of the global path
     merge_length: float = 3.0          # [m] global path appended after the RRT goal
-    avoid_speed_max: float = 3.0       # [m/s] detour speed = the car's speed before avoiding, at most this ...
-    min_plan_speed: float = 1.0        # [m/s] ... and at least this
+    avoid_speed_max: float = 2.0       # [m/s] fastest planning and driving speed on the detour
+    min_plan_speed: float = 1.0        # [m/s] slowest planning speed
     slow_down_factor: float = 0.75     # no path at the car's speed: try this fraction of it, then min_plan_speed
     max_lateral_accel: float = 4.0     # [m/s^2] the tree only uses curves the car can take at the planning speed
     max_speed: float = 3.0             # [m/s] vehicle limit
+    max_acceleration: float = 3.0      # [m/s^2] vehicle limit (speeding up and braking along the detour)
     obstacle_margin: float = 0.3       # [m] car edge to obstacle point
     escape_margin: float = 0.05        # [m] used when the car is already inside obstacle_margin
     lead_time: float = 0.06            # [s] data age + request latency, added to the RRT time budget
@@ -31,7 +32,7 @@ class Avoidance:
     rrt: RRTResult = None
     goal: tuple = None
     margin: float = 0.0
-    speed: float = 0.0                         # [m/s] constant speed of the detour
+    speed: float = 0.0                         # [m/s] speed the RRT planned with (driving speeds: path['v'])
     path: dict = field(default_factory=dict)   # x, y, yaw, kappa, v, s, d (arrays) and end (RRT part ends)
 
 
@@ -158,11 +159,11 @@ class AvoidancePlanner:
             yaws[-len(merge):] = heading
             kappa[-len(merge):] = np.gradient(heading) / np.maximum(np.hypot(np.diff(hx), np.diff(hy)), 1e-6)
         s, d, nearest = path.project(xs, ys, i, window=p.max_goal_distance + p.merge_length + 2.0)
-        # one constant speed along the whole detour: the speed the RRT planned with. Its steering-rate
-        # limit per metre is only valid at that speed, and its curves already respect the lateral
-        # acceleration limit at that speed. The merge (global path geometry) is checked as a safeguard.
-        v_turn = math.sqrt(p.max_lateral_accel / max(np.max(np.abs(kappa)), 1e-6))
-        v_avoid = min(rrt.speed, v_turn, p.max_speed)
-        speed = np.full(len(xs), v_avoid)
+        # speed profile: global path speed capped at avoid_speed_max, slower in curves (lateral acceleration),
+        # speeding up / braking at max_acceleration from the car's speed. It can be faster than the speed the
+        # RRT planned with, so the steering may have to move faster than steer_rate.
+        ds = np.hypot(np.diff(xs), np.diff(ys))
+        v_ref = np.minimum(np.minimum(path.v[nearest], p.avoid_speed_max), p.max_speed)
+        speed = speed_profile(kappa, ds, v_ref, p.max_lateral_accel, p.max_acceleration, v)
         out = dict(x=xs, y=ys, yaw=yaws, kappa=kappa, v=speed, s=s, d=d, end=len(px) - 1 + len(result.x) - 1)
-        return Avoidance(ok=True, rrt=result, goal=goal, margin=margin, speed=v_avoid, path=out)
+        return Avoidance(ok=True, rrt=result, goal=goal, margin=margin, speed=rrt.speed, path=out)

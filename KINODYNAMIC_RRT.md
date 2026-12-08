@@ -278,9 +278,9 @@ $$
 
 so the controller never sees a jump. The trajectory sent to the controller is **lead-in + RRT path + merge**.
 
-### 5.5 Speed: keep the car's speed along the detour
+### 5.5 Speed profile
 
-The detour is driven at **one constant speed**, and that speed is the car's speed just before the avoidance, $v_{\text{car}}$, whenever a path exists at that speed. The servo limit per metre, $\dot\delta_{\max}/v_p$ (section 4.3), is only valid at the planning speed $v_p$, so the RRT must plan at the speed the car will drive.
+The RRT plans its steering at one speed $v_p$, close to the car's speed $v_{\text{car}}$. The driving speed is added afterwards and changes along the detour.
 
 **The tree is shaped for the planning speed.** Before planning at $v_p$, the steering limit and the grid are set so that every edge can be driven at $v_p$:
 
@@ -303,13 +303,17 @@ $$
 v_p \in \Big\{\ \operatorname{clip}(v_{\text{car}},\ v_{\min},\ v_{\text{avoid,max}}),\quad 0.75\,v_p^{(1)},\quad v_{\min}\ \Big\}
 $$
 
-with $v_{\min}$ = `min_plan_speed` (1 m/s), $v_{\text{avoid,max}}$ = `avoid_speed_max` (3 m/s) and 0.75 = `slow_down_factor`. Each try has the full `time_budget`, and the lead-in of a later try includes the time already spent. The detour speed is the planning speed that succeeded:
+with $v_{\min}$ = `min_plan_speed` (1 m/s), $v_{\text{avoid,max}}$ = `avoid_speed_max` (2 m/s) and 0.75 = `slow_down_factor`. Each try has the full `time_budget`, and the lead-in of a later try includes the time already spent.
+
+**Driving speed.** It starts at the car's speed and follows the global path speed, capped at `avoid_speed_max`, at the lateral acceleration limit, and at the acceleration and braking limits:
 
 $$
-v_{\text{avoid}} = v_p, \qquad v_i = v_{\text{avoid}} \ \text{for every pose of the detour}
+v_i \le \sqrt{\frac{a_{\text{lat,max}}}{\lvert\kappa_i\rvert}}, \qquad v_{i+1}^2 \le v_i^2 + 2a\,\Delta s_i \ \ \text{(forward)}, \qquad v_i^2 \le v_{i+1}^2 + 2a\,\Delta s_i \ \ \text{(backward)}
 $$
 
-A safeguard still lowers it if the merge back onto the global path curves more than $a_{\text{lat,max}}$ allows. Back on the global path, the car returns to the global path speed.
+with $a_{\text{lat,max}}$ = 4 m/s² and $a$ = `max_acceleration` (3 m/s², `vehicle.yaml`). A car that braked before the detour therefore speeds up again along it.
+
+The servo limit per metre, $\dot\delta_{\max}/v_p$ (section 4.3), is only valid at $v_p$. Where the car drives faster than $v_p$, the path can ask for faster steering than the servo has.
 
 ## 6. When the detour is used (`non_state_machine`)
 
@@ -365,7 +369,7 @@ All three nodes read `arcsf1tenth_planning/config/non_rrt.yaml`. The car size an
 | — | `refine_iterations` | 100 | RRT |
 | $t_{\text{budget}}$ | `time_budget` | 0.08 s | RRT |
 | — | `merge_length` | 3.0 m | RRT |
-| — | `avoid_speed_max` | 3.0 m/s | RRT |
+| — | `avoid_speed_max` | 2.0 m/s | RRT |
 | — | `min_plan_speed`, `slow_down_factor` | 1.0 m/s, 0.75 | RRT |
 | $a_{\text{lat,max}}$ | `max_lateral_accel` | 4.0 m/s² | RRT |
 | $d_{\text{check}}$, $t_{\text{check}}$ | `check_distance`, `check_time` | 3.0 m, 1.5 s | state machine |
@@ -379,7 +383,7 @@ All three nodes read `arcsf1tenth_planning/config/non_rrt.yaml`. The car size an
 
 - **Forward only.** The model cannot reverse. If the car stops so close to an obstacle that no forward edge is free even with `escape_margin`, it stays `BLOCKED` until the obstacle moves. `stop_distance` (0.5 m) is short for a car with a 0.59 m turning radius; 1.2 to 1.5 m leaves room to steer around a wide obstacle.
 - **Random, not optimal.** RRT finds *a* path, not the best one. With 100 refinement iterations the paths still switch between left and right steering about 12 times over 7 m. RRT\* (rewiring) would smooth them at a higher cost.
-- **One speed per detour.** Speed is not part of the tree's state: the detour is planned and driven at one constant speed. When no path exists at the car's speed, it drops to 75 % or 1 m/s at once (pure pursuit has no acceleration limit, so the change is immediate). At high speed only gentle curves are allowed, so the obstacle must be seen early enough.
+- **Fixed planning speed.** Speed is not part of the tree's state: the steering rate limit is computed for one speed, and the speed profile is added afterwards. A detour planned at 1 m/s and driven at 2 m/s can need twice the planned steering rate. A car faster than `avoid_speed_max` slows down to it at once when the detour starts (pure pursuit has no acceleration limit).
 - **Static obstacles.** Obstacles are the points of the latest scan. A moving obstacle is handled by replanning when it blocks the detour, not by predicting where it will be.
 - **Time budget is wall-clock time.** On a slow or hot computer fewer iterations fit into 80 ms, so plans fail more often, and the lead-in no longer matches where the car really is. Check the Gazebo real-time factor if planning looks wrong in simulation.
 - **Grazing-angle clusters.** A long object seen at a shallow angle splits into several small clusters, so `max_size` does not catch every mislocalized wall.

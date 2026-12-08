@@ -23,7 +23,7 @@ from arcsf1tenth_planning.rrt.kinodynamic_rrt import RRTParams
 from arcsf1tenth_planning.utils.conversions import namespaced_frame
 
 LATCHED = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
-VEHICLE = ('wheelbase', 'max_steering_angle', 'max_steering_speed', 'max_speed',
+VEHICLE = ('wheelbase', 'max_steering_angle', 'max_steering_speed', 'max_speed', 'max_acceleration',
            'footprint_front', 'footprint_rear', 'footprint_width')
 RRT_FIELDS = ('edge_length', 'integration_step', 'n_controls', 'goal_bias', 'goal_tolerance', 'goal_depth',
               'goal_yaw_tolerance', 'w_heading', 'w_steer', 'max_fails', 'max_nodes', 'max_iterations',
@@ -77,7 +77,7 @@ class NonRRTNode(Node):
         rrt.max_steer = p('steer_margin') * v['max_steering_angle']
         rrt.steer_rate = p('steer_rate_margin') * v['max_steering_speed']
         params = AvoidanceParams(**{name: p(name) for name in AVOID_FIELDS},
-                                 max_speed=v['max_speed'],
+                                 max_speed=v['max_speed'], max_acceleration=v['max_acceleration'],
                                  lead_time=0.5 / p('rate') + REQUEST_LATENCY)
         self.planner = AvoidancePlanner(path, self.checker, rrt, params)
 
@@ -130,7 +130,8 @@ class NonRRTNode(Node):
                 for k in range(len(pl['x']))]
             if av.margin < self.p('obstacle_margin'):
                 self.get_logger().warn(f'RRT: escape path with obstacle margin {av.margin:.2f} m')
-            self.get_logger().info(f'RRT: path found at {av.speed:.2f} m/s (car {req.speed:.2f} m/s), {r.nodes} nodes, '
+            self.get_logger().info(f'RRT: path found, planned at {av.speed:.2f} m/s, driven at {pl["v"].min():.2f}-'
+                                   f'{pl["v"].max():.2f} m/s (car {req.speed:.2f} m/s), {r.nodes} nodes, '
                                    f'{r.iterations} iterations, {1000 * r.plan_time:.0f} ms, cost {r.cost:.2f}')
         else:
             self.get_logger().warn(f'RRT: no path ({av.reason}, {1000 * r.plan_time:.0f} ms)',
