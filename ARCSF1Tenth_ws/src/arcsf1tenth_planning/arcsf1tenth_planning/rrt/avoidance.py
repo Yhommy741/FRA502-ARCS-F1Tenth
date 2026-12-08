@@ -13,9 +13,17 @@ class AvoidanceParams:
     max_goal_distance: float = 10.0    # [m] goal pushed forward while blocked, up to this
     sample_width: float = 1.2          # [m] samples within +- this of the global path
     merge_length: float = 3.0          # [m] global path appended after the RRT goal
+<<<<<<< Updated upstream
     avoid_speed_max: float = 2.0       # [m/s] planning (= driving) speed on the detour: at most this ...
     min_plan_speed: float = 1.0        # [m/s] ... and at least this
     max_lateral_accel: float = 4.0     # [m/s^2] lowers the detour speed if its tightest curve needs it
+=======
+    detour_speed: str = 'profile'      # 'profile' = speed profile, 'global' = plain global path speed (no limits)
+    avoid_speed_max: float = 2.0       # [m/s] fastest planning speed, and driving speed with 'profile'
+    min_plan_speed: float = 1.0        # [m/s] slowest planning speed
+    slow_down_factor: float = 0.75     # no path at the car's speed: try this fraction of it, then min_plan_speed
+    max_lateral_accel: float = 4.0     # [m/s^2] the tree only uses curves the car can take at the planning speed
+>>>>>>> Stashed changes
     max_speed: float = 3.0             # [m/s] vehicle limit
     obstacle_margin: float = 0.3       # [m] car edge to obstacle point
     escape_margin: float = 0.05        # [m] used when the car is already inside obstacle_margin
@@ -35,6 +43,8 @@ class Avoidance:
 class AvoidancePlanner:
     # Store the global path, collision checker (map + obstacles) and planner parameters.
     def __init__(self, path, checker, rrt, params: AvoidanceParams, rng=None):
+        if params.detour_speed not in ('profile', 'global'):
+            raise RuntimeError(f"detour_speed must be profile or global, got '{params.detour_speed}'")
         self.path = path
         self.checker = checker
         self.rrt = rrt
@@ -118,11 +128,24 @@ class AvoidancePlanner:
             yaws[-len(merge):] = heading
             kappa[-len(merge):] = np.gradient(heading) / np.maximum(np.hypot(np.diff(hx), np.diff(hy)), 1e-6)
         s, d, nearest = path.project(xs, ys, i, window=p.max_goal_distance + p.merge_length + 2.0)
+<<<<<<< Updated upstream
         # one constant speed along the whole detour: the speed the RRT planned with (its steering-rate
         # limit per metre is only valid at that speed), lowered if the tightest curve would exceed the
         # lateral acceleration limit (slower is always drivable: the servo has more time per metre)
         v_turn = math.sqrt(p.max_lateral_accel / max(np.max(np.abs(kappa)), 1e-6))
         v_avoid = min(rrt.speed, v_turn, p.max_speed)
         speed = np.full(len(xs), v_avoid)
+=======
+        # 'global': the plain speed of the nearest global path point. Not limited by the detour's curves or
+        # by the speed the RRT planned with: the car can slide or run wide.
+        # 'profile': global path speed capped at avoid_speed_max, slower in curves (lateral acceleration),
+        # speeding up / braking at max_acceleration from the car's speed. It can be faster than the speed the
+        # RRT planned with, so the steering may have to move faster than steer_rate.
+        speed = np.minimum(path.v[nearest], p.max_speed)
+        if p.detour_speed == 'profile':
+            ds = np.hypot(np.diff(xs), np.diff(ys))
+            speed = speed_profile(kappa, ds, np.minimum(speed, p.avoid_speed_max), p.max_lateral_accel,
+                                  p.max_acceleration, v)
+>>>>>>> Stashed changes
         out = dict(x=xs, y=ys, yaw=yaws, kappa=kappa, v=speed, s=s, d=d, end=len(px) - 1 + len(result.x) - 1)
         return Avoidance(ok=True, rrt=result, goal=goal, margin=margin, path=out)

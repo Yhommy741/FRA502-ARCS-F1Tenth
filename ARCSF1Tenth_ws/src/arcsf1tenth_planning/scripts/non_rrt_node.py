@@ -29,7 +29,12 @@ RRT_FIELDS = ('edge_length', 'integration_step', 'n_controls', 'goal_bias', 'goa
               'goal_yaw_tolerance', 'w_heading', 'w_steer', 'max_fails', 'max_nodes', 'max_iterations',
               'refine_iterations', 'time_budget')
 AVOID_FIELDS = ('goal_after_obstacle', 'min_goal_distance', 'max_goal_distance', 'sample_width', 'merge_length',
+<<<<<<< Updated upstream
                 'avoid_speed_max', 'min_plan_speed', 'max_lateral_accel', 'obstacle_margin', 'escape_margin')
+=======
+                'detour_speed', 'avoid_speed_max', 'min_plan_speed', 'slow_down_factor', 'max_lateral_accel', 'obstacle_margin',
+                'escape_margin')
+>>>>>>> Stashed changes
 REQUEST_LATENCY = 0.005     # [s] service round trip (measured ~3 ms)
 
 

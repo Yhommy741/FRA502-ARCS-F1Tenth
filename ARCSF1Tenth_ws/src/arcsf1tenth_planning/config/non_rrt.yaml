@@ -67,7 +67,12 @@
 
     # Detour
     merge_length: 3.0           # [m]
+<<<<<<< Updated upstream
     avoid_speed_max: 2.0        # [m/s]
+=======
+    detour_speed: global        # global = plain global path speed (no curve / servo limit) | profile = speed profile
+    avoid_speed_max: 2.0        # [m/s] fastest planning speed (profile: also fastest driving speed)
+>>>>>>> Stashed changes
     min_plan_speed: 1.0         # [m/s]
     max_lateral_accel: 4.0      # [m/s^2]
     publish_tree: true

@@ -288,7 +288,33 @@ $$
 
 with $a_{\text{lat,max}}$ = `max_lateral_accel` (4 m/s²). The second term lowers the speed when the tightest curve of the detour would need too much lateral acceleration; driving slower than $v_p$ is always feasible, because the servo then has more time per metre. At full steering ($\kappa$ = 1.70 m⁻¹) this is 1.54 m/s.
 
+<<<<<<< Updated upstream
 When the car drives between 1 and 2 m/s, $v_{\text{avoid}}$ equals its current speed, so entering the detour does not change the speed. Back on the global path, the car returns to the global path speed.
+=======
+| $v_p$ | $\delta_{\max}(v_p)$ | $\Delta\delta_{\text{edge}}$ | Grid |
+|---|---|---|---|
+| 1.5 m/s | 0.471 rad | 0.233 rad | 7 commands, 0.157 rad apart |
+| 2.0 m/s | 0.291 rad | 0.175 rad | 7 commands, 0.097 rad apart |
+| 3.0 m/s | 0.133 rad | 0.117 rad | 7 commands, 0.044 rad apart |
+
+**Slow down only if needed.** The planner tries these speeds in order and stops at the first one that finds a path:
+
+$$
+v_p \in \Big\{\ \operatorname{clip}(v_{\text{car}},\ v_{\min},\ v_{\text{avoid,max}}),\quad 0.75\,v_p^{(1)},\quad v_{\min}\ \Big\}
+$$
+
+with $v_{\min}$ = `min_plan_speed` (1 m/s), $v_{\text{avoid,max}}$ = `avoid_speed_max` (2 m/s) and 0.75 = `slow_down_factor`. Each try has the full `time_budget`, and the lead-in of a later try includes the time already spent.
+
+**Driving speed.** `detour_speed` selects it. With `global` (being tried now), every pose gets the plain speed of the nearest global path point: no curve, acceleration or servo limit, so the car can slide or run wide. With `profile`, it starts at the car's speed and follows the global path speed, capped at `avoid_speed_max`, at the lateral acceleration limit, and at the acceleration and braking limits:
+
+$$
+v_i \le \sqrt{\frac{a_{\text{lat,max}}}{\lvert\kappa_i\rvert}}, \qquad v_{i+1}^2 \le v_i^2 + 2a\,\Delta s_i \ \ \text{(forward)}, \qquad v_i^2 \le v_{i+1}^2 + 2a\,\Delta s_i \ \ \text{(backward)}
+$$
+
+with $a_{\text{lat,max}}$ = 4 m/s² and $a$ = `max_acceleration` (3 m/s², `vehicle.yaml`). A car that braked before the detour therefore speeds up again along it.
+
+The servo limit per metre, $\dot\delta_{\max}/v_p$ (section 4.3), is only valid at $v_p$. Where the car drives faster than $v_p$, the path can ask for faster steering than the servo has.
+>>>>>>> Stashed changes
 
 ## 6. When the detour is used (`non_state_machine`)
 
@@ -344,6 +370,7 @@ All three nodes read `arcsf1tenth_planning/config/non_rrt.yaml`. The car size an
 | — | `refine_iterations` | 100 | RRT |
 | $t_{\text{budget}}$ | `time_budget` | 0.08 s | RRT |
 | — | `merge_length` | 3.0 m | RRT |
+| — | `detour_speed` | `global` | RRT |
 | — | `avoid_speed_max` | 2.0 m/s | RRT |
 | $a_{\text{lat,max}}$ | `max_lateral_accel` | 4.0 m/s² | RRT |
 | $d_{\text{check}}$, $t_{\text{check}}$ | `check_distance`, `check_time` | 3.0 m, 1.5 s | state machine |
