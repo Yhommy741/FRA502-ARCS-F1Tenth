@@ -1,0 +1,6 @@
+# rosbag recordings are large: keep only this folder's scripts and README in git
+*
+!.gitignore
+!README.md
+!record_yhom.sh
+!record_non.sh

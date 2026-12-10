@@ -1,5 +1,5 @@
-name: Lab Track
-description: Real lab track mapped with the car (Cartographer). Maps are saved in maps/real/.
+name: Lab 2 Track
+description: Second real lab track, mapped with the car (Cartographer). Maps are saved in maps/real/.
 
 # Car start pose in the map frame. Cartographer's map origin = where mapping starts,
 # so the car starts at 0 0 0.

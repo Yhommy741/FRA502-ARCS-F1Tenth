@@ -2,13 +2,13 @@
   ros__parameters:
     # Wall
     side: left
-    desired_distance: 0.9       # [m]
-    lookahead: 0.7              # [m]
-    beam_angle: 0.6             # [rad]
-    beam_window: 0.035          # [rad]
+    desired_distance: 1.0       # [m]
+    lookahead: 0.6              # [m]
+    beam_angle: 1.22            # [rad]
+    beam_window: 0.1            # [rad]
 
     # PID
-    kp: 1.0                     # [rad/m]
+    kp: 0.40                    # [rad/m]
     ki: 0.0                     # [rad/(m s)]
     kd: 0.15                    # [rad s/m]
     integral_limit: 0.5         # [m s]

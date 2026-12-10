@@ -14,12 +14,12 @@ the whole launch on ROS_DOMAIN_ID 127 (the MCUs' domain). Lidar (RPLidar), IMU (
 Usage:
   ros2 launch arcsf1tenth_bringup real.launch.py                                  # hardware + EKF only
   ros2 launch arcsf1tenth_bringup real.launch.py hardware:=false                  # no motor/steering drivers
-  ros2 launch arcsf1tenth_bringup real.launch.py track:=lab_track slam:=mapping
-  ros2 launch arcsf1tenth_bringup real.launch.py track:=lab_track slam:=localization
+  ros2 launch arcsf1tenth_bringup real.launch.py track:=lab1_track slam:=mapping
+  ros2 launch arcsf1tenth_bringup real.launch.py track:=lab1_track slam:=localization
 Real maps are saved in <track>/maps/real/ (separate from the simulation maps in maps/sim/).
 Drive it from a second terminal on the same domain, e.g.:
   ROS_DOMAIN_ID=127 ros2 run arcsf1tenth_teleop keyboard.py
-  ROS_DOMAIN_ID=127 ros2 launch arcsf1tenth_bringup yhom_controller.launch.py track:=lab_track use_sim_time:=false
+  ROS_DOMAIN_ID=127 ros2 launch arcsf1tenth_bringup yhom_controller.launch.py track:=lab1_track use_sim_time:=false
 """
 
 import glob
