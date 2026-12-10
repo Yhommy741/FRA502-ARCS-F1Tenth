@@ -35,6 +35,7 @@ install(PROGRAMS
 ################ INSTALL LAUNCH, ETC #################
 install(DIRECTORY
   config
+  launch
   DESTINATION share/${PROJECT_NAME})
 
 ament_package()

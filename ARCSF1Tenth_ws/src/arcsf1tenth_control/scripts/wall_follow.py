@@ -32,7 +32,7 @@ class WallFollow(Node):
         if missing:
             raise RuntimeError(
                 f'Missing vehicle parameters {missing}. Start it with: '
-                'ros2 launch arcsf1tenth_bringup wall_follow.launch.py '
+                'ros2 launch arcsf1tenth_control wall_follow.launch.py '
                 '(or add --ros-args --params-file $(ros2 pkg prefix arcsf1tenth_description)'
                 '/share/arcsf1tenth_description/config/vehicle.yaml)'
             )

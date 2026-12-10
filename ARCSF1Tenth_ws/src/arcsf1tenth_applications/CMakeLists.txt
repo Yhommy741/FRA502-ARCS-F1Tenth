@@ -27,7 +27,6 @@ ament_python_install_package(${PROJECT_NAME})
 
 # Install Python executables
 install(PROGRAMS
-  scripts/dummy_script.py
   scripts/obstacle_spawner.py
   scripts/yhom_state_machine.py
   scripts/non_state_machine.py

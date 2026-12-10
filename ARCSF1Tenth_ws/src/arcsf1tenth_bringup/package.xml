@@ -22,7 +22,6 @@
   <exec_depend>arcsf1tenth_control</exec_depend>
   <exec_depend>arcsf1tenth_planning</exec_depend>
   <exec_depend>arcsf1tenth_hardware</exec_depend>
-  <exec_depend>arcsf1tenth_teleop</exec_depend>
   <exec_depend>tf2_ros</exec_depend>
   <exec_depend>cartographer_ros</exec_depend>
   <exec_depend>nav2_amcl</exec_depend>

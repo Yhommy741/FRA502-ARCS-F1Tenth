@@ -67,8 +67,8 @@ class YhomLocalPlanner(Node):
         self.last_ok = None
 
         # Publishers
-        self.traj_pub = self.create_publisher(Trajectory, 'yhom/local_trajectory', 10)
-        self.path_pub = self.create_publisher(Path, 'yhom/local_path', 10)
+        self.traj_pub = self.create_publisher(Trajectory, 'frenet/local_trajectory', 10)
+        self.path_pub = self.create_publisher(Path, 'frenet/local_path', 10)
 
         # Subscribers
         self.create_subscription(Trajectory, 'global_trajectory', self.on_path, LATCHED)

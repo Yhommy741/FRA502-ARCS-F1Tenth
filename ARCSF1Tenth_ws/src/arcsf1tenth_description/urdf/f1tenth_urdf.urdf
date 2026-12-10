@@ -70,7 +70,8 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="package://arcsf1tenth_description/meshes/FR_wheel.STL" />
+          filename="package://arcsf1tenth_description/meshes/FR_wheel.STL"
+          scale="1.5231 1.5231 1" />
       </geometry>
       <material
         name="">
@@ -84,7 +85,8 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="package://arcsf1tenth_description/meshes/FR_wheel.STL" />
+          filename="package://arcsf1tenth_description/meshes/FR_wheel.STL"
+          scale="1.5231 1.5231 1" />
       </geometry>
     </collision>
   </link>
@@ -123,7 +125,8 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="package://arcsf1tenth_description/meshes/FL_wheel.STL" />
+          filename="package://arcsf1tenth_description/meshes/FL_wheel.STL"
+          scale="1.5231 1.5231 1" />
       </geometry>
       <material
         name="">
@@ -137,7 +140,8 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="package://arcsf1tenth_description/meshes/FL_wheel.STL" />
+          filename="package://arcsf1tenth_description/meshes/FL_wheel.STL"
+          scale="1.5231 1.5231 1" />
       </geometry>
     </collision>
   </link>
@@ -176,7 +180,8 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="package://arcsf1tenth_description/meshes/RR_wheel.STL" />
+          filename="package://arcsf1tenth_description/meshes/RR_wheel.STL"
+          scale="1.5231 1.5231 1" />
       </geometry>
       <material
         name="">
@@ -193,7 +198,7 @@
         rpy="0 0 0" />
       <geometry>
         <cylinder
-          radius="0.039"
+          radius="0.0594"
           length="0.032" />
       </geometry>
     </collision>
@@ -233,7 +238,8 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="package://arcsf1tenth_description/meshes/RL_wheel.STL" />
+          filename="package://arcsf1tenth_description/meshes/RL_wheel.STL"
+          scale="1.5231 1.5231 1" />
       </geometry>
       <material
         name="">
@@ -250,7 +256,7 @@
         rpy="0 0 0" />
       <geometry>
         <cylinder
-          radius="0.039"
+          radius="0.0594"
           length="0.032" />
       </geometry>
     </collision>

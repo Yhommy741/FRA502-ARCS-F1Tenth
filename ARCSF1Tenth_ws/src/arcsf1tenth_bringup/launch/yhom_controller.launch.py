@@ -6,9 +6,9 @@ Run on top of the simulation (or real car) launch, in a second terminal:
 
     frenet_node        global path CSV + map -> global_trajectory, frenet/state      (shared)
     obstacle_detector  scan + map -> obstacles (Frenet)                               (shared)
-    yhom_local_planner Frenet optimal path around obstacles -> yhom/local_trajectory
-    yhom_state_machine GLOBAL | AVOID | BLOCKED -> yhom/trajectory
-    pure_pursuit       follows yhom/trajectory -> drive
+    yhom_local_planner Frenet optimal path around obstacles -> frenet/local_trajectory
+    yhom_state_machine GLOBAL | AVOID | BLOCKED -> frenet/trajectory
+    pure_pursuit       follows frenet/trajectory -> drive
 
 Global path: <track>/maps/sim/cartographer_map_centerline.csv (generate_raceline.py), map frame;
 line:=raceline uses the minimum-curvature raceline. Needs slam:=localization (AMCL on the
@@ -72,7 +72,7 @@ def launch_setup(context):
     pp_config = os.path.join(get_package_share_directory('arcsf1tenth_control'), 'config', 'pure_pursuit.yaml')
     common = {'use_sim_time': use_sim_time}
 
-    pp_overrides = {**common, 'trajectory_topic': 'yhom/trajectory', 'raceline_frame': f'{prefix}map'}
+    pp_overrides = {**common, 'trajectory_topic': 'frenet/trajectory', 'raceline_frame': f'{prefix}map'}
     speed_scale = LaunchConfiguration('speed_scale').perform(context)
     if speed_scale:
         pp_overrides['speed_scale'] = float(speed_scale)

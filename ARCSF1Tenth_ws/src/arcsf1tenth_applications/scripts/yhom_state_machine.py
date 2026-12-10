@@ -65,15 +65,15 @@ class YhomStateMachine(Node):
         self.stop_s = None                      # BLOCKED: global s where the car must stand
 
         # Publishers
-        self.traj_pub = self.create_publisher(Trajectory, 'yhom/trajectory', 10)
-        self.state_pub = self.create_publisher(String, 'yhom/state', LATCHED)
-        self.marker_pub = self.create_publisher(Marker, 'yhom/state_marker', 10)
+        self.traj_pub = self.create_publisher(Trajectory, 'frenet/trajectory', 10)
+        self.state_pub = self.create_publisher(String, 'frenet/mode', LATCHED)
+        self.marker_pub = self.create_publisher(Marker, 'frenet/mode_marker', 10)
 
         # Subscribers
         self.create_subscription(Trajectory, 'global_trajectory', self.on_path, LATCHED)
         self.create_subscription(FrenetState, 'frenet/state', lambda m: setattr(self, 'state_msg', m), 10)
         self.create_subscription(ObstacleArray, 'obstacles', lambda m: setattr(self, 'obstacles', m), 10)
-        self.create_subscription(Trajectory, 'yhom/local_trajectory', lambda m: setattr(self, 'local', m), 10)
+        self.create_subscription(Trajectory, 'frenet/local_trajectory', lambda m: setattr(self, 'local', m), 10)
 
         # Service Servers
 

@@ -9,8 +9,6 @@ import numpy as np
 import yaml
 from scipy import interpolate, ndimage, sparse
 from scipy.sparse import csgraph
-from scipy.sparse.linalg import splu
-from scipy.spatial import cKDTree
 
 from arcsf1tenth_planning.utils.tracks import resolve_map
 
@@ -155,54 +153,6 @@ def track_widths(points, tangent, area, grid, max_width=10.0):
     return widths[0], widths[1], normal
 
 
-# Return the lateral offsets that minimise curvature, solved as a box-constrained QP.
-def minimum_curvature(points, normal, w_right, w_left, margin, max_iter=20000):
-    n = len(points)
-    D = sparse.diags([np.ones(n), -2 * np.ones(n), np.ones(n)], [-1, 0, 1], shape=(n, n), format='lil')
-    D[0, n - 1] = 1.0
-    D[n - 1, 0] = 1.0
-    D = D.tocsr()
-    A = sparse.vstack([D @ sparse.diags(normal[:, 0]), D @ sparse.diags(normal[:, 1])]).tocsr()
-    b = -np.concatenate([D @ points[:, 0], D @ points[:, 1]])
-    H = (A.T @ A + 1e-9 * sparse.eye(n)).tocsc()
-    g = A.T @ b
-    upper = np.maximum(w_left - margin, 1e-3)
-    lower = -np.maximum(w_right - margin, 1e-3)
-
-    a = np.zeros(n)
-    bound = np.zeros(n, dtype=np.int8)  # -1 at lower, +1 at upper, 0 free
-    for _ in range(max_iter):
-        free = bound == 0
-        target = a.copy()
-        if free.any():
-            fixed = ~free
-            rhs = g[free] - H[free][:, fixed] @ a[fixed]
-            target[free] = splu(H[free][:, free].tocsc()).solve(rhs)
-        step = target - a
-
-        # Largest fraction of the step that stays inside the bounds
-        with np.errstate(divide='ignore', invalid='ignore'):
-            frac = np.where(step > 1e-12, (upper - a) / step,
-                            np.where(step < -1e-12, (lower - a) / step, np.inf))
-        frac[~free] = np.inf
-        alpha = min(1.0, frac.min())
-        a = a + alpha * step
-        if alpha < 1.0:
-            hit = free & (frac <= alpha + 1e-12)
-            bound[hit & (step > 0)] = 1
-            bound[hit & (step < 0)] = -1
-            a[bound == 1] = upper[bound == 1]
-            a[bound == -1] = lower[bound == -1]
-            continue
-
-        grad = H @ a - g
-        release = ((bound == -1) & (grad < -1e-10)) | ((bound == 1) & (grad > 1e-10))
-        if not release.any():
-            return points + a[:, None] * normal
-        bound[release] = 0
-    raise RuntimeError(f'minimum curvature did not converge in {max_iter} iterations')
-
-
 # Return the distance [m] from every track cell to the nearest wall.
 def clearance_map(area, grid):
     return ndimage.distance_transform_edt(area) * grid.resolution
@@ -231,32 +181,6 @@ def body_clearance(path, heading, outline, clearance, grid):
     return values.min(axis=1)
 
 
-# Return a minimum-curvature raceline whose car outline keeps `safety` from the walls.
-def optimize_raceline(center, area, grid, clearance, outline, half_width, safety,
-                      spacing, iterations, max_rounds=12):
-    tree = cKDTree(center)
-    margin = np.full(len(center), half_width + safety)
-    window = max(1, int(round(0.6 / spacing)))   # widen the margin over +-0.6 m around a hit
-    for round_ in range(max_rounds):
-        race = center
-        for _ in range(iterations):
-            race_tangent = resample_closed(race, spacing)[1]
-            wr, wl, normal = track_widths(race, race_tangent, area, grid)
-            race = minimum_curvature(race, normal, wr, wl, margin[tree.query(race)[1]])
-            race = resample_closed(race, spacing)[0]
-        race, race_tangent, kappa = resample_closed(race, spacing)
-        body = body_clearance(race, np.arctan2(race_tangent[:, 1], race_tangent[:, 0]), outline, clearance, grid)
-        hits = body < safety - 1e-3
-        if not hits.any():
-            return race, race_tangent, kappa, body, round_
-        for i, gap in zip(tree.query(race[hits])[1], safety - body[hits]):
-            idx = np.arange(i - window, i + window + 1) % len(center)
-            margin[idx] = np.maximum(margin[idx], margin[i] + gap + 0.02)
-    print(f'warning: raceline outline still within {safety:.2f} m of a wall after {max_rounds} rounds '
-          f'(closest {body.min():.3f} m): the track is too narrow there for this --safety')
-    return race, race_tangent, kappa, body, max_rounds
-
-
 # Return the speed profile: corner limit, then acceleration and braking passes on a closed loop.
 def speed_profile(curvature, ds, max_speed, a_lat, a_accel, a_brake):
     n = len(curvature)
@@ -279,20 +203,19 @@ def line_table(points, tangent, kappa, v, ax):
     return np.column_stack([s, points, psi, kappa, v, ax])
 
 
-# Write the centerline and raceline CSVs and the preview image.
-def save_outputs(prefix, centerline, raceline, grid, start, show):
+# Write the centerline CSV and the preview image.
+def save_outputs(prefix, centerline, grid, start, show):
     header = 's_m; x_m; y_m; psi_rad; kappa_radpm; vx_mps; ax_mps2'
-    for name, table in (('centerline', centerline), ('raceline', raceline)):
-        np.savetxt(f'{prefix}_{name}.csv', table, delimiter='; ', fmt='%.7f', header=header)
+    np.savetxt(f'{prefix}_centerline.csv', centerline, delimiter='; ', fmt='%.7f', header=header)
 
     import matplotlib
     if not show:
         matplotlib.use('Agg')
     import matplotlib.pyplot as plt
     from arcsf1tenth_planning.utils.plotting import plot_track
-    fig = plot_track(grid.image, grid.extent(), centerline[:, 1:3], raceline, start, title=os.path.basename(prefix))
-    fig.savefig(f'{prefix}_raceline.png', dpi=120, bbox_inches='tight')
-    print(f'wrote {prefix}_centerline.csv, {prefix}_raceline.csv, {prefix}_raceline.png')
+    fig = plot_track(grid.image, grid.extent(), centerline[:, 1:3], start=start, title=os.path.basename(prefix))
+    fig.savefig(f'{prefix}_centerline.png', dpi=120, bbox_inches='tight')
+    print(f'wrote {prefix}_centerline.csv, {prefix}_centerline.png')
     if show:
         plt.show()
 
@@ -306,7 +229,7 @@ def load_vehicle(path):
         return yaml.safe_load(f)['/**']['ros__parameters']
 
 
-# Generate the centerline and the minimum-curvature raceline of a track.
+# Generate the centerline of a track with its speed profile.
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('map_yaml', help='map yaml (e.g. cartographer_map.yaml) or a track name (e.g. brands_hatch: '
@@ -322,7 +245,6 @@ def main():
     parser.add_argument('--min-hole-area', type=float, default=0.5,
                         help='[m^2] fill obstacles smaller than this inside the track (map noise)')
     parser.add_argument('--smoothing', type=float, default=0.002, help='centerline spline smoothing')
-    parser.add_argument('--iterations', type=int, default=3, help='minimum-curvature iterations')
     parser.add_argument('--vehicle-config', default=None, help='vehicle.yaml (default: arcsf1tenth_description)')
     parser.add_argument('--show', action='store_true', help='also open the picture in a window')
     args = parser.parse_args()
@@ -341,7 +263,6 @@ def main():
 
     clearance = clearance_map(area, grid)
     outline = outline_points(vehicle['footprint_front'], vehicle['footprint_rear'], vehicle['footprint_width'])
-    half_width = vehicle['footprint_width'] / 2.0
 
     # Compute the speed profile and return the rows of the line file.
     def finish(points, tangent, kappa):
@@ -351,29 +272,19 @@ def main():
                               vehicle['max_acceleration'], vehicle['max_acceleration'])
         return line_table(points, tangent, kappa, v, ax), ds
 
-    # Centerline (fixed): only checked
+    # Centerline: speed profile, and a check that the car outline keeps --safety from the walls
     center_kappa = resample_closed(loop, args.spacing, args.smoothing)[2]
     center_body = body_clearance(center, np.arctan2(tangent[:, 1], tangent[:, 0]), outline, clearance, grid)
-    centerline, center_ds = finish(center, tangent, center_kappa)
-
-    # Raceline: minimum curvature, pushed away from walls where the car outline would hit
-    race, race_tangent, race_kappa, race_body, rounds = optimize_raceline(
-        center, area, grid, clearance, outline, half_width, args.safety, args.spacing, args.iterations)
-    raceline, race_ds = finish(race, race_tangent, race_kappa)
-
-    for name, table, ds, body in (('centerline', centerline, center_ds, center_body),
-                                  ('raceline', raceline, race_ds, race_body)):
-        v = table[:, 5]
-        print(f'{name:<10}: {len(table) * ds:6.1f} m, speed {v.min():.2f}-{v.max():.2f} m/s, '
-              f'est. lap {np.sum(ds / np.maximum(v, 0.05)):5.1f} s, closest car-to-wall {body.min():.3f} m'
-              + ('' if body.min() >= args.safety - 1e-3 else f'  WARNING: below --safety {args.safety:.2f} m'))
-    print(f'(raceline pushed off the walls in {rounds} extra round(s) for the car outline)' if rounds else
-          '(raceline clear of the walls without adjustment)')
+    centerline, ds = finish(center, tangent, center_kappa)
+    v = centerline[:, 5]
+    print(f'centerline: {len(centerline) * ds:6.1f} m, speed {v.min():.2f}-{v.max():.2f} m/s, '
+          f'est. lap {np.sum(ds / np.maximum(v, 0.05)):5.1f} s, closest car-to-wall {center_body.min():.3f} m'
+          + ('' if center_body.min() >= args.safety - 1e-3 else f'  WARNING: below --safety {args.safety:.2f} m'))
 
     out_dir = args.out_dir or os.path.dirname(os.path.abspath(map_yaml))
     os.makedirs(out_dir, exist_ok=True)
     prefix = os.path.join(out_dir, os.path.splitext(os.path.basename(map_yaml))[0])
-    save_outputs(prefix, centerline, raceline, grid, start, args.show)
+    save_outputs(prefix, centerline, grid, start, args.show)
 
 
 if __name__ == '__main__':

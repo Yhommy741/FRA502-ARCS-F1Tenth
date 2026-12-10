@@ -19,10 +19,10 @@ map ─────────────┘            └──► frenet/st
 scan ─► obstacle_detector ───────► obstacles         (s_start, s_end, d_min, d_max)
                     │
                     ▼
-        yhom_local_planner (10 Hz) ──► yhom/local_trajectory
+        yhom_local_planner (10 Hz) ──► frenet/local_trajectory
                     │
                     ▼
-        yhom_state_machine  GLOBAL / AVOID / BLOCKED ──► yhom/trajectory ──► pure_pursuit ──► drive
+        yhom_state_machine  GLOBAL / AVOID / BLOCKED ──► frenet/trajectory ──► pure_pursuit ──► drive
 ```
 
 The planner runs every cycle. With no obstacles its cheapest candidate is the global path itself ($d = 0$). The state machine switches to that local path only when an obstacle blocks the corridor ahead.
@@ -349,7 +349,7 @@ $$
 
 with $a_{\text{lat,max}}$ = 4 m/s². If the path leaves the global path at all ($\max|d| > 0.05$ m), the speed is also capped at `avoid_speed_max` = 2 m/s.
 
-The result is published as `yhom/local_trajectory`. If **no** candidate passed the checks, an empty trajectory is published, and the state machine treats it as "no path": it brakes along the global path to stop 1 m before the obstacle.
+The result is published as `frenet/local_trajectory`. If **no** candidate passed the checks, an empty trajectory is published, and the state machine treats it as "no path": it brakes along the global path to stop 1 m before the obstacle.
 
 ## 4. When the local path is used
 
@@ -358,7 +358,7 @@ The planner always runs, but `yhom_state_machine` (20 Hz) decides which trajecto
 | State | Follows | Switch when |
 |---|---|---|
 | `GLOBAL` | global path | an obstacle blocks the corridor → `AVOID` if a local path exists, else `BLOCKED` |
-| `AVOID` | `yhom/local_trajectory` | corridor clear **and** car back on the path ($\lvert d \rvert$ < 0.15 m) **and** at least 1 s in AVOID → `GLOBAL`; local path lost → `BLOCKED` |
+| `AVOID` | `frenet/local_trajectory` | corridor clear **and** car back on the path ($\lvert d \rvert$ < 0.15 m) **and** at least 1 s in AVOID → `GLOBAL`; local path lost → `BLOCKED` |
 | `BLOCKED` | global path with a braking profile | a local path exists for 0.5 s → `AVOID`; obstacle gone and car on the path → `GLOBAL` |
 
 An obstacle **blocks the corridor** when it overlaps $\lvert d \rvert \le w/2 + 0.25$ m and is closer than

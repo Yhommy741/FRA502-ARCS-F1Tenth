@@ -10,14 +10,16 @@
     never slides sideways), so odometry is computed for this frame.
 
     base_link origin is 0.11617 m ahead of the rear axle; the rear wheel
-    centers are 0.0075 m above base_link with radius 0.039 m.
+    centers are 0.0075 m above base_link with radius 0.0594 m (real wheel,
+    vehicle.yaml). The CAD wheel meshes are 0.039 m: f1tenth_urdf.urdf scales
+    them by 0.0594 / 0.039 = 1.5231 in the wheel plane.
   -->
   <link name="base_footprint" />
 
   <joint name="base_footprint_joint" type="fixed">
     <parent link="base_footprint" />
     <child link="base_link" />
-    <origin xyz="0.11617 0 0.0315" rpy="0 0 0" />
+    <origin xyz="0.11617 0 0.0519" rpy="0 0 0" />
   </joint>
 
 </robot>

@@ -90,8 +90,6 @@ ros2 launch arcsf1tenth_bringup simulation.launch.py track:=<map_name>
 | `z` | `0.1` | spawn height [m] |
 | `slam` | `off` | `off`, `mapping` (Cartographer builds a map) or `localization` (AMCL on the saved map) |
 | `slam_map` | `<map_name>/maps/sim/cartographer_map.yaml` | saved map for `slam:=localization` |
-| `use_ekf` | `true` | robot_localization EKF publishes `odometry/estimated` and the odom TF (`false`: wheel odometry owns the TF) |
-| `use_imu` | `true` | fuse the IMU yaw rate in the EKF |
 | `ekf_config` | `arcsf1tenth_localization/config/ekf.yaml` | EKF tuning file (all noise parameters, commented) |
 | `follow_camera` | `true` | Gazebo camera follows the car |
 
@@ -124,7 +122,7 @@ Same `drive_topic` parameter as the keyboard teleop; don't run both at once.
 
 ## Wall following (second terminal, simulation running)
 ```bash
-ros2 launch arcsf1tenth_bringup wall_follow.launch.py
+ros2 launch arcsf1tenth_control wall_follow.launch.py
 ```
 PID on the distance to the wall (lidar beams at 90 deg and 45 deg on that side, predicted
 `lookahead` m ahead) -> steering; speed drops in turns and when the way ahead is blocked.
@@ -171,8 +169,8 @@ Demo: [Frenet optimal obstacle avoidance](#frenet-optimal-obstacle-avoidance). A
 ```
 centerline CSV + map ─► frenet_node ─────── global_trajectory, frenet/state      (shared)
 scan + map ──────────► obstacle_detector ── obstacles (Frenet s/d extent)         (shared)
-                       yhom_local_planner ─ yhom/local_trajectory  (Frenet optimal path)
-                       yhom_state_machine ─ yhom/trajectory ─► pure_pursuit ─► drive
+                       yhom_local_planner ─ frenet/local_trajectory  (Frenet optimal path)
+                       yhom_state_machine ─ frenet/trajectory ─► pure_pursuit ─► drive
 ```
 - **Frenet frame** (`frenet_node`): `s` = distance along the centerline, `d` = sideways offset
   (left positive). Also measures the free track width left/right of the centerline from the map.
@@ -193,7 +191,7 @@ scan + map ──────────► obstacle_detector ── obstacles 
   | `BLOCKED` | centerline, braking to a stop 1 m before the obstacle | a path appears → `AVOID`; obstacle gone → `GLOBAL` |
 
 RViz shows the state above the car, the local path (orange), the detected obstacles (red) and the
-track bounds (blue). Topics: `/arcsf1tenth/yhom/state`, `yhom/trajectory`, `yhom/local_trajectory`.
+track bounds (blue). Topics: `/arcsf1tenth/frenet/mode`, `frenet/trajectory`, `frenet/local_trajectory`.
 Tuning: `arcsf1tenth_planning/config/yhom_planner.yaml` (planner),
 `arcsf1tenth_applications/config/yhom_state_machine.yaml` (state machine),
 `arcsf1tenth_planning/config/frenet.yaml` (Frenet frame, obstacle detection),
@@ -231,6 +229,9 @@ Code: `arcsf1tenth_planning/scripts/non_obstacle_detector.py`, `non_rrt_node.py`
 Tuning: `arcsf1tenth_planning/config/non_rrt.yaml` (all three nodes), `arcsf1tenth_control/config/pure_pursuit.yaml`.
 
 ### Pure pursuit
+```bash
+ros2 launch arcsf1tenth_control pure_pursuit.launch.py track:=<map_name>
+```
 By default it follows the centerline, `<map_name>/maps/sim/cartographer_map_centerline.csv`
 (Cartographer map frame: run the simulation with `slam:=localization` so the car is localized on that map).
 With `line:=raceline` it uses `cartographer_map_raceline.csv`, otherwise the original F1TENTH
@@ -299,12 +300,12 @@ Demo: [Raceline generation](#raceline-generation).
 ```bash
 ros2 run arcsf1tenth_planning generate_raceline.py <map_name> --show
 ```
-Writes `<map>_centerline.csv`, `<map>_raceline.csv` and `<map>_raceline.png` next to the map
-(e.g. `cartographer_map_raceline.csv`, in the map frame, in the source tree); run
+Writes `<map>_centerline.csv` and `<map>_centerline.png` next to the map
+(e.g. `cartographer_map_centerline.csv`, in the map frame, in the source tree); run
 `colcon build --packages-select arcsf1tenth_tracks` afterwards so the launch files see them.
-The raceline is minimum-curvature and checked against the car outline from `vehicle.yaml`.
+Only the centerline is generated (with its speed profile); it is checked against the car outline from `vehicle.yaml`.
 Options: `--start X Y YAW` (start pose and driving direction), `--safety 0.1` (outline-to-wall margin),
-`--a-lat 4.0`, `--spacing 0.1`, `--iterations 3`, `--out-dir DIR`.
+`--a-lat 4.0`, `--spacing 0.1`, `--out-dir DIR`.
 
 ### Show existing files
 ```bash
@@ -341,9 +342,9 @@ Each track folder needs a `track.yaml` with `start_pose: {x, y, yaw}`; see
 | `/arcsf1tenth/global_trajectory` | `arcsf1tenth_interfaces/Trajectory` | `frenet_node`: global path with speeds and track widths (latched) |
 | `/arcsf1tenth/frenet/state` | `arcsf1tenth_interfaces/FrenetState` | `frenet_node`: car `s`, `d`, `s_dot`, `d_dot`, heading error |
 | `/arcsf1tenth/obstacles` | `arcsf1tenth_interfaces/ObstacleArray` | `obstacle_detector` |
-| `/arcsf1tenth/yhom/local_trajectory` | `arcsf1tenth_interfaces/Trajectory` | `yhom_local_planner` (empty = no path) |
-| `/arcsf1tenth/yhom/trajectory` | `arcsf1tenth_interfaces/Trajectory` | `yhom_state_machine` → pure pursuit |
-| `/arcsf1tenth/yhom/state` | `std_msgs/String` | `yhom_state_machine`: `GLOBAL` / `AVOID` / `BLOCKED` |
+| `/arcsf1tenth/frenet/local_trajectory` | `arcsf1tenth_interfaces/Trajectory` | `yhom_local_planner` (empty = no path) |
+| `/arcsf1tenth/frenet/trajectory` | `arcsf1tenth_interfaces/Trajectory` | `yhom_state_machine` → pure pursuit |
+| `/arcsf1tenth/frenet/mode` | `std_msgs/String` | `yhom_state_machine`: `GLOBAL` / `AVOID` / `BLOCKED` |
 
 TF: `world` → `arcsf1tenth/map` → `arcsf1tenth/odom` → `arcsf1tenth/base_footprint` → `arcsf1tenth/base_link` → sensors and wheels.
 `world` exists only in simulation (`world -> map` = the track's start pose); `map -> odom` comes from

@@ -12,6 +12,9 @@ Usage:
 Ports default to /dev/serial/by-id/... so they survive ttyACM renumbering.
 """
 
+import os
+
+from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, SetEnvironmentVariable
 from launch.substitutions import LaunchConfiguration
@@ -21,6 +24,8 @@ BY_ID = '/dev/serial/by-id/'
 
 
 def generate_launch_description():
+    # wheel_radius (and the other car dimensions) come from vehicle.yaml, shared with the simulation
+    vehicle_config = os.path.join(get_package_share_directory('arcsf1tenth_description'), 'config', 'vehicle.yaml')
     return LaunchDescription([
         SetEnvironmentVariable('ROS_DOMAIN_ID', '127'),
 
@@ -33,7 +38,6 @@ def generate_launch_description():
                               description='AckermannDriveStamped topic from teleop/planner'),
         DeclareLaunchArgument('steering_sign', default_value='-1.0',
                               description='-1.0 flips left/right steering, 1.0 = no flip'),
-        DeclareLaunchArgument('wheel_radius', default_value='0.0594'),
         DeclareLaunchArgument('gear_ratio', default_value='29.5', description='motor : wheel reduction'),
         DeclareLaunchArgument('max_speed', default_value='2.0', description='speed clamp [m/s]'),
 
@@ -72,9 +76,8 @@ def generate_launch_description():
             executable='vesc_bridge.py',
             name='vesc_bridge',
             output='screen',
-            parameters=[{
+            parameters=[vehicle_config, {
                 'drive_topic': LaunchConfiguration('drive_topic'),
-                'wheel_radius': LaunchConfiguration('wheel_radius'),
                 'gear_ratio': LaunchConfiguration('gear_ratio'),
                 'max_speed': LaunchConfiguration('max_speed'),
             }],

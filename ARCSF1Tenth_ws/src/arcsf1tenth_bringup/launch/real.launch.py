@@ -13,11 +13,13 @@ the whole launch on ROS_DOMAIN_ID 127 (the MCUs' domain). Lidar (RPLidar), IMU (
 
 Usage:
   ros2 launch arcsf1tenth_bringup real.launch.py                                  # hardware + EKF only
-  ros2 launch arcsf1tenth_bringup real.launch.py teleop:=true                     # + joystick teleop
   ros2 launch arcsf1tenth_bringup real.launch.py hardware:=false                  # no motor/steering drivers
   ros2 launch arcsf1tenth_bringup real.launch.py track:=lab_track slam:=mapping
   ros2 launch arcsf1tenth_bringup real.launch.py track:=lab_track slam:=localization
 Real maps are saved in <track>/maps/real/ (separate from the simulation maps in maps/sim/).
+Drive it from a second terminal on the same domain, e.g.:
+  ROS_DOMAIN_ID=127 ros2 run arcsf1tenth_teleop keyboard.py
+  ROS_DOMAIN_ID=127 ros2 launch arcsf1tenth_bringup yhom_controller.launch.py track:=lab_track use_sim_time:=false
 """
 
 import glob
@@ -85,8 +87,6 @@ def launch_setup(context):
     namespace = LaunchConfiguration('namespace').perform(context).strip('/')
     prefix = f'{namespace}/' if namespace else ''  # TF frames: <namespace>/<link>
     track = LaunchConfiguration('track').perform(context)
-    use_ekf = LaunchConfiguration('use_ekf').perform(context).lower() == 'true'
-    use_imu = LaunchConfiguration('use_imu').perform(context).lower() == 'true'
     slam = LaunchConfiguration('slam').perform(context).lower()
     slam_map = LaunchConfiguration('slam_map').perform(context)
     if slam not in ('off', 'mapping', 'localization'):
@@ -98,7 +98,7 @@ def launch_setup(context):
     localization_pkg = get_package_share_directory('arcsf1tenth_localization')
 
     xacro_file = os.path.join(description_pkg, 'urdf', 'f1tenth.urdf.xacro')  # robot model only, no Gazebo plugins
-    vehicle_config = os.path.join(description_pkg, 'config', 'vehicle.yaml')  # noqa: F841  (for the drivers below)
+    vehicle_config = os.path.join(description_pkg, 'config', 'vehicle.yaml')
     sensors_config = os.path.join(description_pkg, 'config', 'sensors.yaml')  # noqa: F841  (for the drivers below)
     imu_filter_config = os.path.join(localization_pkg, 'config', 'imu_filter.yaml')
     ekf_config = LaunchConfiguration('ekf_config').perform(context) or os.path.join(localization_pkg, 'config', 'ekf.yaml')
@@ -120,14 +120,6 @@ def launch_setup(context):
         actions.append(IncludeLaunchDescription(
             PythonLaunchDescriptionSource(hardware_launch),
             launch_arguments={'drive_topic': f'/{prefix}drive'}.items()))
-
-    # Joystick teleop: joy -> /<ns>/drive
-    if LaunchConfiguration('teleop').perform(context).lower() == 'true':
-        teleop_launch = os.path.join(get_package_share_directory('arcsf1tenth_teleop'),
-                                     'launch', 'joy_teleop.launch.py')
-        actions.append(IncludeLaunchDescription(
-            PythonLaunchDescriptionSource(teleop_launch),
-            launch_arguments={'namespace': namespace}.items()))
 
     actions += [
         # Robot model TF: base_footprint -> base_link -> lidar, imu, wheels
@@ -182,11 +174,8 @@ def launch_setup(context):
             executable='vesc_wheel_odometry.py',
             namespace=namespace,
             output='screen',
-            parameters=[{
-                'wheel_radius': 0.0594,  # same as hardware.launch.py / vesc_bridge
+            parameters=[vehicle_config, {  # wheel_radius, wheelbase, max_steering_angle
                 'gear_ratio': 29.5,
-                'wheelbase': 0.300,
-                'max_steering_angle': 0.4189,
                 'odom_frame': f'{prefix}odom',
                 'base_frame': f'{prefix}base_footprint',
                 'drive_topic': f'/{prefix}drive',
@@ -322,42 +311,39 @@ def launch_setup(context):
         ]
 
     # ------------------------------------------------------------------------ EKF
-    if use_ekf:
-        ekf_overrides = {
-            'use_sim_time': USE_SIM_TIME,
-            'map_frame': f'{prefix}map',
-            'odom_frame': f'{prefix}odom',
-            'base_link_frame': f'{prefix}base_footprint',
-            'world_frame': f'{prefix}odom',
-        }
-        if not use_imu:
-            ekf_overrides['imu0_config'] = [False] * 15
-        actions += [
-            # IMU preprocessing (startup calibration + ZUPT gyro bias): imu -> imu/filtered.
-            # Real car: also remove suspension tilt and filter BNO055 spikes/noise.
-            Node(
-                package='arcsf1tenth_localization',
-                executable='imu_filter.py',
-                namespace=namespace,
-                output='screen',
-                parameters=[imu_filter_config, {
-                    'use_sim_time': USE_SIM_TIME,
-                    'project_to_horizontal': True,
-                    'gyro_median_window': 3,
-                    'gyro_ma_window': 5,
-                }],
-            ),
-            # robot_localization EKF: odometry/wheel + imu -> odometry/estimated + odom TF
-            Node(
-                package='robot_localization',
-                executable='ekf_node',
-                name='ekf',  # so the launch overrides beat the node params in ekf.yaml
-                namespace=namespace,
-                output='screen',
-                parameters=[ekf_config, ekf_overrides],
-                remappings=[('odometry/filtered', 'odometry/estimated')],
-            ),
-        ]
+    ekf_overrides = {
+        'use_sim_time': USE_SIM_TIME,
+        'map_frame': f'{prefix}map',
+        'odom_frame': f'{prefix}odom',
+        'base_link_frame': f'{prefix}base_footprint',
+        'world_frame': f'{prefix}odom',
+    }
+    actions += [
+        # IMU preprocessing (startup calibration + ZUPT gyro bias): imu -> imu/filtered.
+        # Real car: also remove suspension tilt and filter BNO055 spikes/noise.
+        Node(
+            package='arcsf1tenth_localization',
+            executable='imu_filter.py',
+            namespace=namespace,
+            output='screen',
+            parameters=[imu_filter_config, {
+                'use_sim_time': USE_SIM_TIME,
+                'project_to_horizontal': True,
+                'gyro_median_window': 3,
+                'gyro_ma_window': 5,
+            }],
+        ),
+        # robot_localization EKF: odometry/wheel + imu -> odometry/estimated + odom TF
+        Node(
+            package='robot_localization',
+            executable='ekf_node',
+            name='ekf',  # so the launch overrides beat the node params in ekf.yaml
+            namespace=namespace,
+            output='screen',
+            parameters=[ekf_config, ekf_overrides],
+            remappings=[('odometry/filtered', 'odometry/estimated')],
+        ),
+    ]
 
     return actions
 
@@ -373,16 +359,6 @@ def generate_launch_description():
             'track',
             default_value='',
             description='Track folder in arcsf1tenth_tracks; real maps are in <track>/maps/real/',
-        ),
-        DeclareLaunchArgument(
-            'use_ekf',
-            default_value='true',
-            description='Run the robot_localization EKF (odometry/estimated + odom TF)',
-        ),
-        DeclareLaunchArgument(
-            'use_imu',
-            default_value='true',
-            description='Fuse IMU yaw rate in the EKF (false = wheel odometry only)',
         ),
         DeclareLaunchArgument(
             'ekf_config',
@@ -410,11 +386,6 @@ def generate_launch_description():
             'hardware',
             default_value='true',
             description='Start steering (micro-ROS) + VESC drivers (arcsf1tenth_hardware/hardware.launch.py)',
-        ),
-        DeclareLaunchArgument(
-            'teleop',
-            default_value='false',
-            description='Start joystick teleop (arcsf1tenth_teleop/joy_teleop.launch.py)',
         ),
         DeclareLaunchArgument(
             'lidar',

@@ -85,8 +85,6 @@ def launch_setup(context):
     prefix = f'{namespace}/' if namespace else ''  # TF frames: <namespace>/<link>
     track = LaunchConfiguration('track').perform(context)
     spawn_z = LaunchConfiguration('z').perform(context)
-    use_ekf = LaunchConfiguration('use_ekf').perform(context).lower() == 'true'
-    use_imu = LaunchConfiguration('use_imu').perform(context).lower() == 'true'
     slam = LaunchConfiguration('slam').perform(context).lower()
     slam_map = LaunchConfiguration('slam_map').perform(context)
     if slam not in ('off', 'mapping', 'localization'):
@@ -229,13 +227,13 @@ def launch_setup(context):
         ),
 
         # Wheel odometry (sim stand-in for the VESC's vesc_to_odom): odometry/wheel.
-        # Owns the odom -> base_footprint TF unless the EKF runs.
+        # The EKF owns the odom -> base_footprint TF.
         Node(
             package='arcsf1tenth_gazebo',
             executable='gazebo_wheel_odometry.py',
             namespace=namespace,
             output='screen',
-            parameters=[vehicle_config, {'use_sim_time': True, 'publish_tf': not use_ekf}],
+            parameters=[vehicle_config, {'use_sim_time': True, 'publish_tf': False}],
         ),
 
         Node(
@@ -357,37 +355,34 @@ def launch_setup(context):
             ),
         ]
 
-    if use_ekf:
-        ekf_overrides = {
-            'use_sim_time': True,
-            'map_frame': f'{prefix}map',
-            'odom_frame': f'{prefix}odom',
-            'base_link_frame': f'{prefix}base_footprint',
-            'world_frame': f'{prefix}odom',
-        }
-        if not use_imu:
-            ekf_overrides['imu0_config'] = [False] * 15
-        actions += [
-            # IMU preprocessing (startup calibration + ZUPT gyro bias): imu -> imu/filtered
-            Node(
-                package='arcsf1tenth_localization',
-                executable='imu_filter.py',
-                namespace=namespace,
-                output='screen',
-                parameters=[imu_filter_config, {'use_sim_time': True}],
-            ),
-            # robot_localization EKF (15-state general model):
-            # odometry/wheel + imu/filtered -> odometry/estimated + TF odom -> base_footprint
-            Node(
-                package='robot_localization',
-                executable='ekf_node',
-                name='ekf',  # so the launch overrides beat the node params in ekf.yaml
-                namespace=namespace,
-                output='screen',
-                parameters=[ekf_config, ekf_overrides],
-                remappings=[('odometry/filtered', 'odometry/estimated')],
-            ),
-        ]
+    ekf_overrides = {
+        'use_sim_time': True,
+        'map_frame': f'{prefix}map',
+        'odom_frame': f'{prefix}odom',
+        'base_link_frame': f'{prefix}base_footprint',
+        'world_frame': f'{prefix}odom',
+    }
+    actions += [
+        # IMU preprocessing (startup calibration + ZUPT gyro bias): imu -> imu/filtered
+        Node(
+            package='arcsf1tenth_localization',
+            executable='imu_filter.py',
+            namespace=namespace,
+            output='screen',
+            parameters=[imu_filter_config, {'use_sim_time': True}],
+        ),
+        # robot_localization EKF (15-state general model):
+        # odometry/wheel + imu/filtered -> odometry/estimated + TF odom -> base_footprint
+        Node(
+            package='robot_localization',
+            executable='ekf_node',
+            name='ekf',  # so the launch overrides beat the node params in ekf.yaml
+            namespace=namespace,
+            output='screen',
+            parameters=[ekf_config, ekf_overrides],
+            remappings=[('odometry/filtered', 'odometry/estimated')],
+        ),
+    ]
 
     return actions
 
@@ -408,17 +403,6 @@ def generate_launch_description():
             'z',
             default_value='0.1',
             description='Spawn height of the robot [m]',
-        ),
-        DeclareLaunchArgument(
-            'use_ekf',
-            default_value='true',
-            description='Run the robot_localization EKF (odometry/estimated + odom TF); '
-                        'false = wheel odometry owns the TF',
-        ),
-        DeclareLaunchArgument(
-            'use_imu',
-            default_value='true',
-            description='Fuse IMU yaw rate in the odometry EKF (false = wheel odometry only)',
         ),
         DeclareLaunchArgument(
             'ekf_config',
