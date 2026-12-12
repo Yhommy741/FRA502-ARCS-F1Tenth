@@ -1,0 +1,25 @@
+Reference: lab2_track centerline, length 18.85 m
+
+=== yhom_run1 (yhom)  driving window 38.0 s
+  lateral error d [m], whole run : RMS 0.248  mean|.| 0.194  p95|.| 0.451  max|.| 0.494
+  lateral error d [m], GLOBAL only (18% of time): RMS 0.147  mean|.| 0.120  p95|.| 0.243  max|.| 0.371
+  modes seen: [np.str_('AVOID'), np.str_('GLOBAL')]
+  speed: mean measured 0.99 m/s, max 1.08 m/s
+  velocity error cmd-measured [m/s]: RMS 0.017  mean|.| 0.012  p95|.| 0.043  max|.| 0.077  bias -0.004
+  start/finish crossings at t = [0.51, 19.18, 37.18] s
+  lap times [s]: [18.67, 18.0]  best 18.00  mean 18.34
+  Local planner (Frenet)     n=  367  mean   9.95 Hz  median   9.98 Hz  p95 period   104.7 ms  max gap   366.4 ms
+  Behaviour state machine    n=  733  mean  19.84 Hz  median  20.00 Hz  p95 period    50.5 ms  max gap   342.0 ms
+  Pure Pursuit controller    n= 1767  mean  50.00 Hz  median  50.01 Hz  p95 period    20.8 ms  max gap    27.8 ms
+
+=== non_run1 (non)  driving window 41.2 s
+  lateral error d [m], whole run : RMS 0.272  mean|.| 0.219  p95|.| 0.488  max|.| 0.539
+  lateral error d [m], GLOBAL only (18% of time): RMS 0.144  mean|.| 0.090  p95|.| 0.354  max|.| 0.369
+  modes seen: [np.str_('AVOID'), np.str_('BLOCKED'), np.str_('GLOBAL')]
+  speed: mean measured 0.91 m/s, max 1.07 m/s
+  velocity error cmd-measured [m/s]: RMS 0.138  mean|.| 0.079  p95|.| 0.346  max|.| 0.852  bias +0.008
+  start/finish crossings at t = [0.34, 20.18, 38.52] s
+  lap times [s]: [19.84, 18.34]  best 18.34  mean 19.09
+  Behaviour state machine    n=  424  mean  10.56 Hz  median  10.01 Hz  p95 period   100.9 ms  max gap   101.7 ms
+  RRT planning requests      n=   52  mean   1.29 Hz  median   9.84 Hz  p95 period  3993.5 ms  max gap  9914.4 ms
+  Pure Pursuit controller    n= 2015  mean  50.00 Hz  median  49.98 Hz  p95 period    20.6 ms  max gap    24.7 ms

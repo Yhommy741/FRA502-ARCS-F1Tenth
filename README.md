@@ -1,63 +1,101 @@
 # FRA502-ARCS-F1Tenth
 
-ROS 2 Jazzy + Gazebo Harmonic simulation of the ARCS F1Tenth car: keyboard teleop,
-wheel/IMU odometry fused by a robot_localization EKF, lidar mapping (Cartographer), localization (AMCL),
-raceline generation, wall following, pure pursuit, click-to-place obstacles and Frenet optimal
-obstacle avoidance. A real-car bringup template uses the same interfaces.
+<p align="center">
+  <img src="https://img.shields.io/badge/ROS_2-Jazzy-22314E?style=for-the-badge&logo=ros&logoColor=white">
+  <img src="https://img.shields.io/badge/Gazebo-Harmonic-orange?style=for-the-badge">
+  <img src="https://img.shields.io/badge/Python-3.12-3776AB?style=for-the-badge&logo=python&logoColor=white">
+  <img src="https://img.shields.io/badge/Platform-F1TENTH-red?style=for-the-badge">
+  <img src="https://img.shields.io/badge/Planner-Frenet_Optimal-brightgreen?style=for-the-badge">
+  <img src="https://img.shields.io/badge/Planner-Kinodynamic_RRT-blueviolet?style=for-the-badge">
+  <a href="https://github.com/pboon09/carver_f1tenth"><img src="https://img.shields.io/badge/Based_on-carver__f1tenth-555?style=for-the-badge&logo=github"></a>
+</p>
+
+![F1Tenth: autonomous racing 1/10 RC car with static obstacle avoidance](materials/cover.png)
+
+This project is delivered for the course **FRA502 Advanced Robotics Control with ROS 2 Simulation**.
+It continues development from [pboon09/carver_f1tenth](https://github.com/pboon09/carver_f1tenth/tree/main).
+
+| Student ID | Name |
+|---|---|
+| 67340500044 | SAYOMPOO THONGNUEAPAD |
+| 67340500055 | PAKORN BUANGAM |
+
+## Contents
+
+1. [Project scope](#project-scope)
+2. [Demo videos](#demo-videos)
+3. [Packages](#packages-arcsf1tenth_wssrc)
+4. [Install and build](#install-and-build)
+5. [Usage](#usage)
+
+   | [💻 1. Simulation](#-1-simulation) | [🚗 2. Real car](#-2-real-car) |
+   |---|---|
+   | [🔧 Preparation](#-preparation-map-and-centerline) | [🔧 Preparation](#-preparation-map-and-centerline-1) |
+   | [🎮 A: Teleop](#-mode-a-teleop) | [🎮 A: Teleop](#-mode-a-teleop-1) |
+   | [🧱 B: Wall follower](#-mode-b-wall-follower-no-map-needed) | [🧱 B: Wall follower](#-mode-b-wall-follower-no-map-needed-1) |
+   | [🟢 C: Frenet](#-mode-c-optimal-trajectory-in-frenet-frame) | [🟢 C: Frenet](#-mode-c-optimal-trajectory-in-frenet-frame-1) |
+   | [🟣 D: Kinodynamic RRT](#-mode-d-kinodynamic-rrt) | [🟣 D: Kinodynamic RRT](#-mode-d-kinodynamic-rrt-1) |
+   | | [📊 Record and analyse](#-record-and-analyse-a-run-optional) |
+
+6. [Config](#config)
+7. [How it works](#how-it-works)
+   - [Robot description](#robot-description)
+   - [State estimation, mapping and localization](#state-estimation-mapping-and-localization)
+   - [Raceline generation](#raceline-generation)
+   - [Controllers](#controllers)
+   - [Obstacle avoidance planners](#obstacle-avoidance-planners)
+8. Documents
+   - [FRENET.md](FRENET.md): Optimal Trajectory in Frenet Frame (equations)
+   - [KINODYNAMIC_RRT.md](KINODYNAMIC_RRT.md): Kinodynamic RRT (equations)
+   - [ANALYSIS.md](ANALYSIS.md): real-car comparison results
+
+## Project scope
+
+1. **State estimation:** IMU + wheel odometry → `robot_localization` EKF (`odom → base_footprint`).
+2. **SLAM:** lidar scan + EKF odometry → Cartographer map.
+3. **Localization:** AMCL on the saved map (`map → odom`).
+4. **Simulation:** Gazebo Harmonic to test controllers and planners; obstacles spawned by clicking in RViz.
+5. **Real-car comparison** of two obstacle-avoidance planners in the same scenario, with the same Pure Pursuit controller:
+   - **Optimal Trajectory in Frenet Frame**: see [FRENET.md](FRENET.md)
+   - **Kinodynamic RRT**: see [KINODYNAMIC_RRT.md](KINODYNAMIC_RRT.md)
+   - Results: see [ANALYSIS.md](ANALYSIS.md)
+
+![ROS 2 software architecture](materials/architecture.png)
 
 ## Demo videos
 
-### Mapping
+Click a thumbnail to open the video.
 
-Mapping a track with Cartographer (`slam:=mapping`) and saving the map.
-
-<video src="videos/mapping.mp4" controls width="100%"></video>
-
-### Raceline generation
-
-Generating the centerline and minimum-curvature raceline from a saved map.
-
-<video src="videos/generate_raceline.mp4" controls width="100%"></video>
-
-### Frenet optimal obstacle avoidance
-
-`yhom_controller` driving around obstacles placed in Gazebo.
-
-<video src="videos/frenet_demo.mp4" controls width="100%"></video>
-
-### Kinodynamic RRT obstacle avoidance
-
-`non_controller` driving around obstacles placed in Gazebo.
-
-<video src="videos/rrt_demo.mp4" controls width="100%"></video>
+| | Mapping | Optimal Trajectory in Frenet Frame | Kinodynamic RRT |
+|---|---|---|---|
+| **Simulation** | [![](materials/video_sim_mapping.jpg)](videos/sim_mapping.mp4) | [![](materials/video_sim_frenet.jpg)](videos/sim_frenet.mp4) | [![](materials/video_sim_kinodynamic_rrt.jpg)](videos/sim_kinodynamic_rrt.mp4) |
+| **Real car** | [![](materials/video_real_mapping.jpg)](videos/real_mapping.mp4) | [![](materials/video_real_frenet_frame.jpg)](videos/real_frenet_frame.mp4) | [![](materials/video_real_kinodynamic_rrt.jpg)](videos/real_kinodynamic_rrt.mp4) |
 
 ## Packages (`ARCSF1Tenth_ws/src`)
 
 | Package | Contents |
 |---|---|
-| `arcsf1tenth_description` | URDF/meshes, `config/vehicle.yaml` (geometry, limits, footprint), `config/sensors.yaml` (IMU BNO055, lidar RPLidar C1) |
-| `arcsf1tenth_gazebo` | Gazebo model plugins, bridge, simulated drivers: `gazebo_drive`, `gazebo_imu`, `gazebo_lidar`, `gazebo_wheel_odometry`, `map_to_world.py` |
-| `arcsf1tenth_localization` | `imu_filter.py` (gyro bias calibration + ZUPT), `save_map.py`, `scan_for_slam.py`, `localization_error.py`, `config/ekf.yaml` (robot_localization), `config/imu_filter.yaml`, `config/cartographer_2d.lua` (mapping), `config/amcl.yaml` (localization) |
-| `arcsf1tenth_planning` | Offline: `generate_raceline.py`, `show_raceline.py`. Online (shared): `frenet_node.py` (Frenet frame, track widths), `obstacle_detector.py`. yhom: `yhom_local_planner.py` (Frenet optimal). non: `non_obstacle_detector.py`, `non_rrt_node.py` (kinodynamic RRT service). Libraries `frenet/` (`frenet_path.py`, `frenet_optimal.py`), `rrt/` (`kinodynamic_rrt.py`, `avoidance.py`, `obstacles.py`, `collision.py`, `global_path.py`), `utils/` (`conversions.py`, `plotting.py`, `tracks.py`); `config/frenet.yaml`, `config/yhom_planner.yaml`, `config/non_rrt.yaml` |
-| `arcsf1tenth_interfaces` | Messages: `FrenetState`, `Waypoint`, `Trajectory`, `Obstacle`, `ObstacleArray`. Services: `PlanAvoidance` (non_rrt_node) |
-| `arcsf1tenth_teleop` | `keyboard.py` |
-| `arcsf1tenth_tracks` | Tracks: `f1tenth_tracks/` (F1TENTH tracks), `lab_tracks/` (our own) |
-| `arcsf1tenth_bringup` | Launch files and RViz configs |
-| `arcsf1tenth_applications` | `obstacle_spawner.py` (click in RViz to add/remove obstacles in Gazebo), `yhom_state_machine.py` (GLOBAL / AVOID / BLOCKED for yhom_controller), `non_state_machine.py` (same for non_controller); `config/yhom_state_machine.yaml` |
-| `arcsf1tenth_control` | `wall_follow.py` (PID wall follower), `pure_pursuit.py` (raceline follower), `config/` |
+| `arcsf1tenth_applications` | State machines, obstacle spawner |
+| `arcsf1tenth_bringup` | Launch files, RViz configs |
+| `arcsf1tenth_control` | Pure Pursuit, wall follower |
+| `arcsf1tenth_description` | URDF, `vehicle.yaml` (geometry, limits), `sensors.yaml` |
+| `arcsf1tenth_gazebo` | Gazebo bridge, simulated sensors and drive |
+| `arcsf1tenth_hardware` | Real hardware driver interface |
+| `arcsf1tenth_interfaces` | Messages `FrenetState`, `Trajectory`, `Obstacle(Array)`; service `PlanAvoidance` |
+| `arcsf1tenth_localization` | IMU filter (ZUPT), EKF / Cartographer / AMCL configs, map saving |
+| `arcsf1tenth_planning` | Raceline generation, Frenet frame, obstacle detection, Frenet and RRT planners |
+| `arcsf1tenth_teleop` | Keyboard and joystick teleop |
+| `arcsf1tenth_tracks` | F1TENTH tracks and our lab tracks (maps, centerlines) |
 
-## Install
+## Install and build
 
 ```bash
 sudo apt install ros-jazzy-ros-gz ros-jazzy-xacro ros-jazzy-ackermann-msgs \
     ros-jazzy-joint-state-publisher ros-jazzy-joint-state-publisher-gui \
     ros-jazzy-robot-localization ros-jazzy-cartographer-ros \
-    ros-jazzy-nav2-amcl ros-jazzy-nav2-map-server ros-jazzy-nav2-lifecycle-manager \
+    ros-jazzy-nav2-amcl ros-jazzy-nav2-map-server ros-jazzy-nav2-lifecycle-manager ros-jazzy-joy \
     python3-opencv python3-scipy python3-matplotlib
 ```
-(or the whole Nav2 stack: `ros-jazzy-navigation2 ros-jazzy-nav2-bringup`)
-
-## Build
 
 ```bash
 cd ARCSF1Tenth_ws
@@ -65,288 +103,301 @@ colcon build
 source install/setup.bash
 ```
 
-Run `source install/setup.bash` in every new terminal, and again after adding a new package
-(otherwise e.g. `ModuleNotFoundError: No module named 'arcsf1tenth_interfaces'`).
+## Usage
 
-## Run
+> **Every new terminal** first runs the setup line shown at the top of its part.
+> Run only **one** mode at a time: all of them publish `drive`.
 
-`<map_name>` in the commands below is a placeholder: replace it with a track folder name from
-`arcsf1tenth_tracks` (e.g. `levine`, `brands_hatch`, `austin`, `monza`, or `empty` for the simulation).
+---
 
-### View the robot model (RViz only)
+### 💻 1. Simulation
+
+**Setup (every terminal)**
 ```bash
-ros2 launch arcsf1tenth_bringup display.launch.py
+cd ARCSF1Tenth_ws && source install/setup.bash
 ```
 
-### Simulation
-```bash
-ros2 launch arcsf1tenth_bringup simulation.launch.py track:=<map_name>
-```
+#### 🔧 Preparation: map and centerline
+
+Only needed for **Frenet** and **RRT**. Do it once per track.
+
+`<map_name>` can be any Gazebo track:
+`austin`, `berlin`, `brands_hatch`, `budapest`, `catalunya`, `hockenheim`, `ims`, `levine`, `melbourne`, `mexico_city`, `montreal`, `monza`, `moscow_raceway`, `nuerburgring`, `oschersleben`, `sakhir`, `sao_paulo`, `sepang`, `shanghai`, `silverstone`, `skirk`, `sochi`, `spa`, `spielberg`, `stata_basement`, `vegas`, `yas_marina`, `zandvoort`.
+`austin` and `oschersleben` already have a map and a centerline, so for them you can skip this.
+
+- **Step 1 · Terminal 1:** simulation in mapping mode
+  ```bash
+  ros2 launch arcsf1tenth_bringup simulation.launch.py track:=<map_name> slam:=mapping
+  ```
+
+- **Step 2 · Terminal 2:** drive one full loop slowly, ending at the start
+  ```bash
+  ros2 run arcsf1tenth_teleop keyboard.py
+  ```
+
+- **Step 3 · Terminal 3:** save the map while mapping still runs
+  ```bash
+  ros2 run arcsf1tenth_localization save_map.py <map_name>
+  ```
+
+- **Step 4 · Terminal 3:** generate the centerline
+  ```bash
+  ros2 run arcsf1tenth_planning generate_raceline.py <map_name> --show
+  colcon build --packages-select arcsf1tenth_tracks
+  ```
+
+<details><summary>Simulation launch arguments</summary>
 
 | Argument | Default | Meaning |
 |---|---|---|
-| `track` | `empty` | track folder in `arcsf1tenth_tracks` (e.g. `levine`, `spielberg`, `monza`) |
-| `namespace` | `arcsf1tenth` | topics `/<namespace>/...`, TF frames `<namespace>/...` |
-| `z` | `0.1` | spawn height [m] |
-| `slam` | `off` | `off`, `mapping` (Cartographer builds a map) or `localization` (AMCL on the saved map) |
-| `slam_map` | `<map_name>/maps/sim/cartographer_map.yaml` | saved map for `slam:=localization` |
-| `ekf_config` | `arcsf1tenth_localization/config/ekf.yaml` | EKF tuning file (all noise parameters, commented) |
+| `track` | `empty` | Track folder in `arcsf1tenth_tracks` |
+| `namespace` | `arcsf1tenth` | Topic / TF prefix |
+| `slam` | `off` | `off`, `mapping` (Cartographer) or `localization` (AMCL) |
+| `slam_map` | `<map_name>/maps/sim/cartographer_map.yaml` | Map for `slam:=localization` |
+| `ekf_config` | `arcsf1tenth_localization/config/ekf.yaml` | EKF tuning |
 | `follow_camera` | `true` | Gazebo camera follows the car |
 
-A wrong track name prints the list of available tracks.
+</details>
 
-### Real car (template)
+#### 🎮 Mode A: Teleop
+
+- **Terminal 1:** simulation
+  ```bash
+  ros2 launch arcsf1tenth_bringup simulation.launch.py track:=<map_name>
+  ```
+
+- **Terminal 2:** keyboard: `w`/`s` speed, `a`/`d` steer, `space` stop
+  ```bash
+  ros2 run arcsf1tenth_teleop keyboard.py
+  ```
+
+- **or Terminal 2:** Flydigi joystick (Xbox mode): hold `LB` to drive
+  ```bash
+  ros2 launch arcsf1tenth_teleop joy_teleop.launch.py
+  ```
+
+#### 🧱 Mode B: Wall follower (no map needed)
+
+- **Terminal 1:** simulation
+  ```bash
+  ros2 launch arcsf1tenth_bringup simulation.launch.py track:=<map_name>
+  ```
+
+- **Terminal 2:** wall follower (`side:=left` or `side:=right`)
+  ```bash
+  ros2 launch arcsf1tenth_control wall_follow.launch.py side:=left
+  ```
+
+#### 🟢 Mode C: Optimal Trajectory in Frenet Frame
+
+- **Terminal 1:** simulation with AMCL localization
+  ```bash
+  ros2 launch arcsf1tenth_bringup simulation.launch.py track:=<map_name> slam:=localization
+  ```
+
+- **Terminal 2:** Frenet planner + Pure Pursuit (the car starts driving)
+  ```bash
+  ros2 launch arcsf1tenth_bringup yhom_controller.launch.py track:=<map_name>
+  ```
+
+- **RViz:** pick **Publish Point** (`P`) and click on the track in front of the car to add obstacles.
+  The car switches from GLOBAL to AVOID and drives around them.
+- **Reset:** remove all obstacles
+  ```bash
+  ros2 service call /arcsf1tenth/clear_obstacles std_srvs/srv/Trigger
+  ```
+
+📄 Algorithm: [FRENET.md](FRENET.md)
+
+#### 🟣 Mode D: Kinodynamic RRT
+
+- **Terminal 1:** simulation with AMCL localization
+  ```bash
+  ros2 launch arcsf1tenth_bringup simulation.launch.py track:=<map_name> slam:=localization
+  ```
+
+- **Terminal 2:** RRT planner + Pure Pursuit (the car starts driving)
+  ```bash
+  ros2 launch arcsf1tenth_bringup non_controller.launch.py track:=<map_name>
+  ```
+
+- **RViz:** pick **Publish Point** (`P`) and click on the track in front of the car to add obstacles.
+  The car switches from GLOBAL to AVOID and drives around them.
+- **Reset:** remove all obstacles
+  ```bash
+  ros2 service call /arcsf1tenth/clear_obstacles std_srvs/srv/Trigger
+  ```
+
+📄 Algorithm: [KINODYNAMIC_RRT.md](KINODYNAMIC_RRT.md)
+
+---
+
+### 🚗 2. Real car
+
+**Setup (every terminal):** the car runs on ROS domain 127.
 ```bash
-ros2 launch arcsf1tenth_bringup real.launch.py                                        # drivers + EKF only
-ros2 launch arcsf1tenth_bringup real.launch.py track:=<map_name> slam:=mapping
-ros2 launch arcsf1tenth_bringup real.launch.py track:=<map_name> slam:=localization
+cd ARCSF1Tenth_ws && source install/setup.bash
+export ROS_DOMAIN_ID=127
 ```
-Same topics as the simulation, no Gazebo and no `world` frame. The hardware drivers (RPLidar, BNO055,
-VESC, steering MCU over micro-ROS) are still `TODO` blocks in the launch file. Real maps live in
-`<map_name>/maps/real/`. Extra argument: `rviz:=false` for headless.
 
-### Drive with the keyboard (second terminal)
-```bash
-ros2 run arcsf1tenth_teleop keyboard.py
-```
-`w`/`s` speed up/down (stays set), hold `a`/`d` to steer (release = straight), `space` stop, `q` quit.
-For another namespace: `--ros-args -p drive_topic:=/<namespace>/drive`.
+#### 🔧 Preparation: map and centerline
 
-### Drive with a Flydigi joystick (Xbox mode)
-```bash
-ros2 launch arcsf1tenth_teleop joy_teleop.launch.py    # joy_node + flydigi.py (second terminal)
-```
-Hold `LB` to drive (release = stop), left stick up/down = speed (up to `max_speed`, 2 m/s),
-right stick = steering. The car also stops if `joy_node` stops publishing for 0.5 s.
-Same `drive_topic` parameter as the keyboard teleop; don't run both at once.
+Only needed for **Frenet** and **RRT**. Do it once per track.
 
-## Wall following (second terminal, simulation running)
-```bash
-ros2 launch arcsf1tenth_control wall_follow.launch.py
-```
-PID on the distance to the wall (lidar beams at 90 deg and 45 deg on that side, predicted
-`lookahead` m ahead) -> steering; speed drops in turns and when the way ahead is blocked.
-Arguments: `side:=left|right`, `desired_distance:=<m>`, `speed_max:=<m/s>`, `namespace:=arcsf1tenth`,
-`use_sim_time:=false` on the real car. Defaults, gains and the rest are in
-`arcsf1tenth_control/config/wall_follow.yaml`. Ctrl-C stops the car.
-Don't run the keyboard teleop at the same time (both publish `drive`).
+`<map_name>` is a folder in `arcsf1tenth_tracks/lab_tracks/`: `lab1_track` or `lab2_track`, or a new folder with a `track.yaml`.
+Both lab tracks already have a map and a centerline, so for them you can skip this.
 
-## Obstacles (simulation)
-Click in RViz to place static obstacles (started by `simulation.launch.py`, node `obstacle_spawner.py`
-in `arcsf1tenth_applications`):
-1. Pick **Publish Point** in the RViz toolbar (shortcut `P`).
-2. Click on the track: an orange 0.4 m box appears in Gazebo there.
-3. Click on an obstacle (within 0.5 m) to remove it. Remove all:
-   ```bash
-   ros2 service call /arcsf1tenth/clear_obstacles std_srvs/srv/Trigger
-   ```
-The tool is single-click: pick it again for the next obstacle. Obstacles are static, solid and seen
-by the lidar, but they are not in the saved map: `yhom_controller` (Frenet optimal) and
-`non_controller` (kinodynamic RRT) detect and avoid them.
-Shape and size: node parameters `shape` (`box` | `cylinder`), `size`, `height`, `remove_radius`.
+- **Step 1 · Terminal 1:** drivers + EKF + Cartographer
+  ```bash
+  ros2 launch arcsf1tenth_bringup real.launch.py track:=<map_name> slam:=mapping
+  ```
 
-## Controllers (one launch file per group member)
-Each member has an own controller launch, so controllers and planning can be changed and compared
-without touching the other one:
+- **Step 2 · Terminal 2:** drive one full loop slowly, ending at the start
+  ```bash
+  ros2 run arcsf1tenth_teleop keyboard.py
+  ```
 
-| Launch | Owner | Now |
+- **Step 3 · Terminal 3:** save the map while mapping still runs
+  ```bash
+  ros2 run arcsf1tenth_localization save_map.py <map_name>
+  ```
+
+- **Step 4 · Terminal 3:** generate the centerline from the real map file
+  ```bash
+  ros2 run arcsf1tenth_planning generate_raceline.py src/arcsf1tenth_tracks/lab_tracks/<map_name>/maps/real/cartographer_map.yaml --show
+  colcon build --packages-select arcsf1tenth_tracks
+  ```
+
+#### 🎮 Mode A: Teleop
+
+- **Terminal 1:** drivers + EKF
+  ```bash
+  ros2 launch arcsf1tenth_bringup real.launch.py
+  ```
+
+- **Terminal 2:** keyboard: `w`/`s` speed, `a`/`d` steer, `space` stop
+  ```bash
+  ros2 run arcsf1tenth_teleop keyboard.py
+  ```
+
+- **or Terminal 2:** Flydigi joystick (Xbox mode): hold `LB` to drive
+  ```bash
+  ros2 launch arcsf1tenth_teleop joy_teleop.launch.py
+  ```
+
+#### 🧱 Mode B: Wall follower (no map needed)
+
+- **Terminal 1:** drivers + EKF
+  ```bash
+  ros2 launch arcsf1tenth_bringup real.launch.py
+  ```
+
+- **Terminal 2:** wall follower
+  ```bash
+  ros2 launch arcsf1tenth_control wall_follow.launch.py side:=left use_sim_time:=false
+  ```
+
+#### 🟢 Mode C: Optimal Trajectory in Frenet Frame
+
+- **Terminal 1:** drivers + EKF + AMCL
+  ```bash
+  ros2 launch arcsf1tenth_bringup real.launch.py track:=<map_name> slam:=localization
+  ```
+
+- **Terminal 2:** Frenet planner + Pure Pursuit
+  ```bash
+  ros2 launch arcsf1tenth_bringup yhom_controller.launch.py track:=<map_name> use_sim_time:=false
+  ```
+
+#### 🟣 Mode D: Kinodynamic RRT
+
+- **Terminal 1:** drivers + EKF + AMCL
+  ```bash
+  ros2 launch arcsf1tenth_bringup real.launch.py track:=<map_name> slam:=localization
+  ```
+
+- **Terminal 2:** RRT planner + Pure Pursuit
+  ```bash
+  ros2 launch arcsf1tenth_bringup non_controller.launch.py track:=<map_name> use_sim_time:=false
+  ```
+
+#### 📊 Record and analyse a run (optional)
+
+- **Before Mode C / D:** start the recorder, then stop it with `Ctrl-C` after the run
+  ```bash
+  cd bags && ./record_yhom.sh yhom_run1     # Frenet run
+  cd bags && ./record_non.sh non_run1       # RRT run (use one of the two)
+  ```
+
+- **After the runs:** from the repository root, writes plots to `analysis/` (see [ANALYSIS.md](ANALYSIS.md))
+  ```bash
+  source /opt/ros/jazzy/setup.bash && source ARCSF1Tenth_ws/install/setup.bash
+  python3 analysis/analyze_runs.py yhom_run1 non_run1
+  ```
+
+## Config
+
+All tuning files are in `ARCSF1Tenth_ws/src/<package>/config/`. After editing, run `colcon build` (or build with `--symlink-install` once).
+
+| Area | File | What it sets | Used by |
+|---|---|---|---|
+| **🚗 Vehicle** | [`vehicle.yaml`](ARCSF1Tenth_ws/src/arcsf1tenth_description/config/vehicle.yaml) | Wheelbase, steering / speed / acceleration limits, footprint | all planners and controllers |
+|  | [`sensors.yaml`](ARCSF1Tenth_ws/src/arcsf1tenth_description/config/sensors.yaml) | IMU (BNO055) and lidar (RPLidar C1) settings | robot description, simulation |
+|  | [`bridge.yaml`](ARCSF1Tenth_ws/src/arcsf1tenth_gazebo/config/bridge.yaml) | Gazebo ↔ ROS topic bridge | simulation |
+| **📍 State estimation and SLAM** | [`imu_filter.yaml`](ARCSF1Tenth_ws/src/arcsf1tenth_localization/config/imu_filter.yaml) | Gyro bias calibration and ZUPT | `imu_filter` |
+|  | [`ekf.yaml`](ARCSF1Tenth_ws/src/arcsf1tenth_localization/config/ekf.yaml) | EKF inputs and noise (wheel odometry + IMU) | `robot_localization` EKF |
+|  | [`cartographer_2d.lua`](ARCSF1Tenth_ws/src/arcsf1tenth_localization/config/cartographer_2d.lua) | Cartographer 2D mapping | `slam:=mapping` |
+|  | [`amcl.yaml`](ARCSF1Tenth_ws/src/arcsf1tenth_localization/config/amcl.yaml) | AMCL particle filter | `slam:=localization` |
+| **🎯 Controllers** | [`pure_pursuit.yaml`](ARCSF1Tenth_ws/src/arcsf1tenth_control/config/pure_pursuit.yaml) | Lookahead, speed limits, `speed_scale`, safety stop | Pure Pursuit (shared by both planners) |
+|  | [`wall_follow.yaml`](ARCSF1Tenth_ws/src/arcsf1tenth_control/config/wall_follow.yaml) | PID gains, desired distance, speed | wall follower |
+| **🟢 Optimal Trajectory in Frenet Frame** | [`frenet.yaml`](ARCSF1Tenth_ws/src/arcsf1tenth_planning/config/frenet.yaml) | Frenet frame (`frenet`) and lidar obstacle detection (`obstacle_detector`) | `yhom_controller` |
+|  | [`yhom_planner.yaml`](ARCSF1Tenth_ws/src/arcsf1tenth_planning/config/yhom_planner.yaml) | Horizon, maneuver lengths, margins, cost weights | `yhom_local_planner` |
+|  | [`yhom_state_machine.yaml`](ARCSF1Tenth_ws/src/arcsf1tenth_applications/config/yhom_state_machine.yaml) | Trigger distance, return conditions, braking | `yhom_state_machine` |
+| **🟣 Kinodynamic RRT** | [`non_rrt.yaml`](ARCSF1Tenth_ws/src/arcsf1tenth_planning/config/non_rrt.yaml) | Obstacle detection, state machine and RRT (one section per node) | `non_controller` |
+| **🖥 Visualization** | [`simulation.rviz`](ARCSF1Tenth_ws/src/arcsf1tenth_bringup/config/simulation.rviz) | RViz view for simulation and the real car | `simulation.launch.py`, `real.launch.py` |
+|  | [`display.rviz`](ARCSF1Tenth_ws/src/arcsf1tenth_bringup/config/display.rviz) | RViz view for the robot model | `display.launch.py` |
+
+Track data (maps, centerlines, start pose) lives in `arcsf1tenth_tracks/<group>/<map_name>/` (`track.yaml`, `maps/sim/`, `maps/real/`).
+
+## How it works
+
+### Robot description
+
+| Model and TF tree | Frames |
+|---|---|
+| ![](materials/robot_model_tf.png) | ![](materials/robot_frames.png) |
+
+### State estimation, mapping and localization
+
+![State estimation pipeline](materials/state_estimation_pipeline.png)
+
+| ZUPT (gyro bias) | Bicycle model | EKF |
 |---|---|---|
-| `yhom_controller.launch.py` | yhom | state machine: centerline, or Frenet optimal path around obstacles; pure pursuit |
-| `non_controller.launch.py` | non | state machine: centerline, or kinodynamic RRT path around obstacles; pure pursuit |
+| ![](materials/zupt.png) | ![](materials/bicycle_model.png) | ![](materials/ekf.png) |
 
-Needs a centerline for the track (see [Raceline](#raceline)) and `slam:=localization`. In a second
-terminal, with the simulation running:
-```bash
-ros2 launch arcsf1tenth_bringup simulation.launch.py track:=<map_name> slam:=localization
-ros2 launch arcsf1tenth_bringup yhom_controller.launch.py track:=<map_name>   # or non_controller.launch.py
-```
-Run only one controller (or the keyboard teleop) at a time: they all publish `drive`.
+![Mapping and localization](materials/mapping_localization.png)
 
-### yhom: obstacle avoidance
+### Raceline generation
 
-Demo: [Frenet optimal obstacle avoidance](#frenet-optimal-obstacle-avoidance). Algorithm: [FRENET.md](FRENET.md).
+| 1. Load map | 2. Remove noise | 3. Thinning | 4. Shortest path |
+|---|---|---|---|
+| ![](materials/raceline_1_load_map.png) | ![](materials/raceline_2_remove_noise.png) | ![](materials/raceline_3_thinning.png) | ![](materials/raceline_4_shortest_path.png) |
 
-```
-centerline CSV + map ─► frenet_node ─────── global_trajectory, frenet/state      (shared)
-scan + map ──────────► obstacle_detector ── obstacles (Frenet s/d extent)         (shared)
-                       yhom_local_planner ─ frenet/local_trajectory  (Frenet optimal path)
-                       yhom_state_machine ─ frenet/trajectory ─► pure_pursuit ─► drive
-```
-- **Frenet frame** (`frenet_node`): `s` = distance along the centerline, `d` = sideways offset
-  (left positive). Also measures the free track width left/right of the centerline from the map.
-- **Obstacle detection** (`obstacle_detector`): lidar points not on a wall of the saved map
-  (further than `wall_margin` = 0.3 m from it), clustered and converted to Frenet. An obstacle
-  closer than that to a wall is not seen.
-- **Local planner** (`yhom_local_planner`, 10 Hz): samples lateral paths d(s) (quintic from the car
-  to a target offset over 3-8 m, then hold), rejects those leaving the track, hitting an obstacle
-  (car outline + `obstacle_margin`) or too curvy to steer, picks the cheapest
-  (smoothness + offset + clearance + consistency).
-  The full derivation (Frenet frame, quintic candidates, checks, cost) is in [FRENET.md](FRENET.md).
-- **State machine** (`yhom_state_machine`, 20 Hz):
-
-  | State | Car follows | Leaves when |
-  |---|---|---|
-  | `GLOBAL` | centerline | obstacle on the centerline ahead → `AVOID` (path found) or `BLOCKED` |
-  | `AVOID` | local planner path | obstacle passed and car back on the centerline → `GLOBAL`; no path → `BLOCKED` |
-  | `BLOCKED` | centerline, braking to a stop 1 m before the obstacle | a path appears → `AVOID`; obstacle gone → `GLOBAL` |
-
-RViz shows the state above the car, the local path (orange), the detected obstacles (red) and the
-track bounds (blue). Topics: `/arcsf1tenth/frenet/mode`, `frenet/trajectory`, `frenet/local_trajectory`.
-Tuning: `arcsf1tenth_planning/config/yhom_planner.yaml` (planner),
-`arcsf1tenth_applications/config/yhom_state_machine.yaml` (state machine),
-`arcsf1tenth_planning/config/frenet.yaml` (Frenet frame, obstacle detection),
-`arcsf1tenth_control/config/pure_pursuit.yaml` (path following). Argument `line:=raceline` uses the
-raceline as the global path.
-
-### non: kinodynamic RRT obstacle avoidance
-```bash
-ros2 launch arcsf1tenth_bringup simulation.launch.py track:=<map_name> slam:=localization
-ros2 launch arcsf1tenth_bringup non_controller.launch.py track:=<map_name>
-```
-Algorithm: [KINODYNAMIC_RRT.md](KINODYNAMIC_RRT.md). Own obstacle detection and planner, shared controller (`pure_pursuit`).
-```
-scan + map ──────► non_obstacle_detector ─ rrt/obstacle_points (lidar points not in the map)
-centerline CSV ──► non_state_machine ───── rrt/trajectory ─► pure_pursuit ─► drive
-                        ⇅ rrt/plan service (only when the path ahead is blocked)
-                   non_rrt_node ────────── kinodynamic RRT detour
-```
-- **Obstacles** (`non_obstacle_detector`): lidar points further than `detect_wall_margin` (0.3 m) +
-  0.035 x range from every wall of the saved map, placed with the pose at the scan time. Same cluster
-  rules as `obstacle_detector` (≥ 3 points, ≤ 2 m wide, inside the track), published as raw points.
-- **Kinodynamic RRT** (`non_rrt_node`): state (x, y, yaw, steering), kinematic bicycle model,
-  forward only. Edges are 0.5 m motion primitives: steering commands on a grid, reachable within the
-  servo slew rate at the planning speed, so every path is drivable. Samples near the centerline,
-  heading-aware nearest node, dead-end nodes retired, goal = a gate on the centerline past the
-  obstacle(s) with a clear runway. ~20-40 ms per plan.
-- **State machine** (`non_state_machine`, 10 Hz, `rrt/state`): `GLOBAL` follow the centerline;
-  `AVOID` follow the committed RRT path until it merges back (replan if a new obstacle blocks it or
-  the car is > 0.4 m off it); `BLOCKED` no path: brake to a stop 0.5 m before the obstacle and keep trying.
-
-RViz: `rrt/obstacle_points` (PointCloud2), `rrt/tree`, `rrt/goal`, `rrt/state_marker` (Marker), `rrt/path` (Path).
-Arguments: `line:=centerline|raceline`, `speed_scale:=<fraction>`.
-Code: `arcsf1tenth_planning/scripts/non_obstacle_detector.py`, `non_rrt_node.py`,
-`arcsf1tenth_applications/scripts/non_state_machine.py`, library `arcsf1tenth_planning/arcsf1tenth_planning/rrt/`.
-Tuning: `arcsf1tenth_planning/config/non_rrt.yaml` (all three nodes), `arcsf1tenth_control/config/pure_pursuit.yaml`.
-
-### Pure pursuit
-```bash
-ros2 launch arcsf1tenth_control pure_pursuit.launch.py track:=<map_name>
-```
-By default it follows the centerline, `<map_name>/maps/sim/cartographer_map_centerline.csv`
-(Cartographer map frame: run the simulation with `slam:=localization` so the car is localized on that map).
-With `line:=raceline` it uses `cartographer_map_raceline.csv`, otherwise the original F1TENTH
-`raceline.csv` (Gazebo `world` frame, simulation only, works with `slam:=off`).
-
-Arguments: `line:=centerline|raceline` (default `centerline`),
-`speed_scale:=<fraction>` (of the path speed, default from `pure_pursuit.yaml`), `raceline:=<file.csv>` +
-`raceline_frame:=<frame>` for another file, `use_sim_time:=false` on the real car. Tuning (lookahead,
-speed limits) in `arcsf1tenth_control/config/pure_pursuit.yaml`. It stops when the car is more than 1 m
-off the line or the pose is lost; Ctrl-C stops the car. RViz shows the raceline and the lookahead point.
-
-With the parameter `trajectory_topic` (used by `yhom_controller`), pure pursuit follows an
-`arcsf1tenth_interfaces/Trajectory` topic instead of a CSV: replaced on every message, speed 0 = stop,
-empty or stale (> 0.5 s) = stop.
-
-## Mapping (Cartographer) and localization (AMCL)
-
-Cartographer builds the map; AMCL localizes on it while driving (the usual F1TENTH split).
-In both, the EKF (`odom -> base_footprint`) gives the motion and the localizer publishes `map -> odom`.
-Cartographer reads `scan/slam` (`scan_for_slam.py`: no-return beams kept as free space).
-
-### 1. Build a map
-
-Demo: [Mapping](#mapping).
-
-```bash
-ros2 launch arcsf1tenth_bringup simulation.launch.py track:=<map_name> slam:=mapping
-ros2 run arcsf1tenth_teleop keyboard.py
-```
-Drive slowly (0.4-0.6 m/s) around the whole loop and finish where you started (loop closure).
-
-### 2. Save the map (while mapping is still running)
-```bash
-ros2 run arcsf1tenth_localization save_map.py <map_name>
-```
-It finishes the trajectory (final optimization), then writes
-`<map_name>/maps/<sim|real>/cartographer_map.{pgm,yaml}` in the **source** tree
-(`sim` if Gazebo's `/clock` is running, else `real`) and copies them into `install/`, so no rebuild
-is needed. It always overwrites the existing map of that track; maps are not in git until you commit them.
-Other namespace: `--ros-args -r __ns:=/<namespace>`.
-
-### 3. Localize on the saved map
-```bash
-ros2 launch arcsf1tenth_bringup simulation.launch.py track:=<map_name> slam:=localization
-```
-AMCL (particle filter) loads `cartographer_map.yaml` with `map_server` and corrects `map -> odom` on every
-scan; the map is fixed and never redrawn. The car must start where mapping started (the track's start
-pose = map origin): AMCL starts its particles there. Tuning: `arcsf1tenth_localization/config/amcl.yaml`
-(commented, with a tuning table).
-
-Measure the localization error against Gazebo's true pose (simulation only):
-```bash
-ros2 run arcsf1tenth_localization localization_error.py
-```
-
-## Raceline
-
-Give a track name (or a map yaml path). A track name uses its `maps/sim/cartographer_map.yaml` if you saved
-one, otherwise the original `map.yaml`, and picks the start pose for you
-(`0 0 0` for the Cartographer map, `track.yaml` start_pose for the original map).
-
-### Generate from a map
-
-Demo: [Raceline generation](#raceline-generation).
-
-```bash
-ros2 run arcsf1tenth_planning generate_raceline.py <map_name> --show
-```
-Writes `<map>_centerline.csv` and `<map>_centerline.png` next to the map
-(e.g. `cartographer_map_centerline.csv`, in the map frame, in the source tree); run
-`colcon build --packages-select arcsf1tenth_tracks` afterwards so the launch files see them.
-Only the centerline is generated (with its speed profile); it is checked against the car outline from `vehicle.yaml`.
-Options: `--start X Y YAW` (start pose and driving direction), `--safety 0.1` (outline-to-wall margin),
-`--a-lat 4.0`, `--spacing 0.1`, `--out-dir DIR`.
-
-### Show existing files
-```bash
-ros2 run arcsf1tenth_planning show_raceline.py <map_name>
-```
-Shows `<map>_centerline.csv` / `<map>_raceline.csv`; for an original F1TENTH map without them it shows
-the track's own `centerline.csv` / `raceline.csv`. Other files: `--centerline FILE --raceline FILE`,
-`--save FILE` to write the picture instead of opening it.
-
-## Tracks
-
-Add a track from a map image (walls are extruded from occupied pixels):
-```bash
-ros2 run arcsf1tenth_gazebo map_to_world.py <map_name>/maps/sim/map.yaml <map_name>/world/world.sdf --name <map_name>
-```
-Each track folder needs a `track.yaml` with `start_pose: {x, y, yaw}`; see
-`arcsf1tenth_tracks/f1tenth_tracks/README.md` and `arcsf1tenth_tracks/lab_tracks/README.md`.
-
-## Topics and frames (namespace `arcsf1tenth`)
-
-| Topic | Type | From |
+| 5. Spline | 6. Curvature | 7. Speed profile |
 |---|---|---|
-| `/arcsf1tenth/drive` | `ackermann_msgs/AckermannDriveStamped` | teleop / controller |
-| `/arcsf1tenth/odometry/wheel` | `nav_msgs/Odometry` | wheel odometry (speed + steering) |
-| `/arcsf1tenth/imu` | `sensor_msgs/Imu` | IMU |
-| `/arcsf1tenth/imu/filtered` | `sensor_msgs/Imu` | `imu_filter.py` (gyro bias removed) |
-| `/arcsf1tenth/odometry/estimated` | `nav_msgs/Odometry` | robot_localization EKF (wheel odometry + IMU) |
-| `/arcsf1tenth/scan` | `sensor_msgs/LaserScan` | lidar |
-| `/arcsf1tenth/scan/slam` | `sensor_msgs/LaserScan` | `scan_for_slam.py`: scan with no-return (`inf`) beams as `range_max`, Cartographer input |
-| `/arcsf1tenth/map` | `nav_msgs/OccupancyGrid` | Cartographer occupancy grid node (mapping), `map_server` (AMCL localization) |
-| `/arcsf1tenth/amcl_pose` | `geometry_msgs/PoseWithCovarianceStamped` | AMCL pose estimate |
-| `/arcsf1tenth/ground_truth/odometry` | `nav_msgs/Odometry` | Gazebo true pose (sim only) |
-| `/clicked_point` | `geometry_msgs/PointStamped` | RViz Publish Point → `obstacle_spawner` |
-| `/arcsf1tenth/global_trajectory` | `arcsf1tenth_interfaces/Trajectory` | `frenet_node`: global path with speeds and track widths (latched) |
-| `/arcsf1tenth/frenet/state` | `arcsf1tenth_interfaces/FrenetState` | `frenet_node`: car `s`, `d`, `s_dot`, `d_dot`, heading error |
-| `/arcsf1tenth/obstacles` | `arcsf1tenth_interfaces/ObstacleArray` | `obstacle_detector` |
-| `/arcsf1tenth/frenet/local_trajectory` | `arcsf1tenth_interfaces/Trajectory` | `yhom_local_planner` (empty = no path) |
-| `/arcsf1tenth/frenet/trajectory` | `arcsf1tenth_interfaces/Trajectory` | `yhom_state_machine` → pure pursuit |
-| `/arcsf1tenth/frenet/mode` | `std_msgs/String` | `yhom_state_machine`: `GLOBAL` / `AVOID` / `BLOCKED` |
+| ![](materials/raceline_5_spline.png) | ![](materials/raceline_6_curvature.png) | ![](materials/raceline_7_speed_profile.png) |
 
-TF: `world` → `arcsf1tenth/map` → `arcsf1tenth/odom` → `arcsf1tenth/base_footprint` → `arcsf1tenth/base_link` → sensors and wheels.
-`world` exists only in simulation (`world -> map` = the track's start pose); `map -> odom` comes from
-Cartographer while mapping, AMCL while localizing (a fixed zero transform when `slam:=off`);
-`odom -> base_footprint` from the EKF.
+### Controllers
+
+| Wall follower | Pure Pursuit pipeline | Pure Pursuit controller |
+|---|---|---|
+| ![](materials/wall_follower.png) | ![](materials/pure_pursuit_pipeline.png) | ![](materials/pure_pursuit_controller.png) |
+
+### Obstacle avoidance planners
+
+| Planner | Idea | Details |
+|---|---|---|
+| **Optimal Trajectory in Frenet Frame** (`yhom_controller`) | Samples quintic lateral offsets $d(s)$ along the centerline at a fixed rate. Keeps the feasible one with the lowest cost. | [FRENET.md](FRENET.md) |
+| **Kinodynamic RRT** (`non_controller`) | When the path ahead is blocked, grows a tree of drivable steering primitives (bicycle model) to a goal past the obstacle. | [KINODYNAMIC_RRT.md](KINODYNAMIC_RRT.md) |
+
+Both use a GLOBAL / AVOID / BLOCKED state machine and the same Pure Pursuit controller. The real-car comparison is in [ANALYSIS.md](ANALYSIS.md).
